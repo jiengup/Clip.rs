@@ -1,0 +1,149 @@
+[package]
+name = "clip-history-app"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+clip-history-core = { path = "../rust" }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+tempfile = "3"
+uuid = { version = "1", features = ["v4"] }
+
+[target.'cfg(target_os = "ios")'.dependencies]
+nsh-platform-ios = { version = "=0.5.0", default-features = false }
+nsh-core = "=0.5.0"
+nsh-base = { version = "=0.5.0", default-features = false }
+tokio = { version = "1", features = ["sync"] }
+unicode-segmentation = "1"
+objc2 = "0.6.5"
+block2 = "0.6"
+dispatch2 = "0.3"
+
+[target.'cfg(target_os = "ios")'.dependencies.objc2-foundation]
+version = "0.3.2"
+default-features = false
+features = [
+    "NSArray",
+    "NSAttributedString",
+    "NSNotification",
+    "NSBundle",
+    "NSData",
+    "NSDate",
+    "NSDateFormatter",
+    "NSFormatter",
+    "NSLocale",
+    "NSProcessInfo",
+    "NSTimer",
+    "NSIndexPath",
+    "NSRunLoop",
+    "NSObjCRuntime",
+    "NSSet",
+    "NSDictionary",
+    "NSError",
+    "NSExtensionContext",
+    "NSExtensionItem",
+    "NSFileCoordinator",
+    "NSFileManager",
+    "NSItemProvider",
+    "NSKeyedArchiver",
+    "NSMetadata",
+    "NSMetadataAttributes",
+    "NSPredicate",
+    "NSProgress",
+    "NSString",
+    "NSURL",
+    "NSUserDefaults",
+    "NSValue",
+    "block2",
+    "std",
+]
+
+[target.'cfg(target_os = "ios")'.dependencies.objc2-ui-kit]
+version = "0.3.2"
+default-features = false
+features = [
+    "NSLayoutAnchor",
+    "NSAttributedString",
+    "UIBackgroundConfiguration",
+    "NSLayoutConstraint",
+    "NSParagraphStyle",
+    "UIAccessibility",
+    "UIAction",
+    "UIApplication",
+    "UIActivityIndicatorView",
+    "UIButton",
+    "UIButtonConfiguration",
+    "UIColor",
+    "UIControl",
+    "UIImage",
+    "UIImageConfiguration",
+    "UIDiffableDataSource",
+    "NSIndexPath_UIKitAdditions",
+    "UIListContentImageProperties",
+    "UIListContentTextProperties",
+    "UIContentConfiguration",
+    "UIInputView",
+    "UIInputViewController",
+    "UILabel",
+    "UIMenu",
+    "UIMenuElement",
+    "UIPasteConfiguration",
+    "UIPasteConfigurationSupporting",
+    "UIPasteControl",
+    "UIPasteboard",
+    "UIResponder",
+    "UIScrollView",
+    "UIScene",
+    "UISceneDefinitions",
+    "UISceneSession",
+    "UIWindow",
+    "UIWindowScene",
+    "UIRefreshControl",
+    "UISegmentedControl",
+    "UISwitch",
+    "UITabBar",
+    "UITabBarAppearance",
+    "UITabBarItem",
+    "UITableView",
+    "UITableViewCell",
+    "UIListContentConfiguration",
+    "UIContextualAction",
+    "UISwipeActionsConfiguration",
+    "UIContextMenuConfiguration",
+    "UIImageView",
+    "UIImageSymbolConfiguration",
+    "UITextView",
+    "NSTextContainer",
+    "UIFont",
+    "UIFontMetrics",
+    "UIVisualEffectView",
+    "UIGlassEffect",
+    "UIGraphicsImageRenderer",
+    "UIGraphicsRenderer",
+    "UICornerConfiguration",
+    "UIGeometry",
+    "UICollectionView",
+    "UICollectionViewCell",
+    "UICollectionViewFlowLayout",
+    "UICollectionViewLayout",
+    "UIKitDefines",
+    "objc2-quartz-core",
+    "UIInterface",
+    "UIContextMenuInteraction",
+    "UIStackView",
+    "UITextInput",
+    "UIView",
+    "UIViewController",
+    "objc2-core-foundation",
+    "std",
+]
+
+[target.'cfg(target_os = "ios")'.dependencies.objc2-core-foundation]
+version = "0.3.2"
+default-features = false
+features = [
+    "CFCGTypes",
+]

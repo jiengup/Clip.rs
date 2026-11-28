@@ -9,7 +9,7 @@ use std::ffi::{CStr, CString, c_char};
 use std::path::PathBuf;
 
 #[derive(Debug, Serialize)]
-struct Error {
+pub struct Error {
     code: &'static str,
     message: String,
 }
@@ -21,6 +21,28 @@ impl Error {
             message: message.into(),
         }
     }
+}
+
+impl std::fmt::Display for Error {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str(&self.message)
+    }
+}
+
+impl std::error::Error for Error {}
+
+/// Runs a storage operation directly from Rust, using the same request format
+/// and transactions as the iOS extensions' C interface.
+pub fn request<T: serde::de::DeserializeOwned>(
+    database: &std::path::Path,
+    read_only: bool,
+    operation: Json,
+) -> std::result::Result<T, Error> {
+    let path = CString::new(database.as_os_str().as_encoded_bytes())
+        .map_err(|_| Error::new("invalidPath", "database path contains a NUL byte"))?;
+    let operation = serde_json::from_value(operation)?;
+    let response = execute(&path, read_only, operation)?;
+    Ok(serde_json::from_value(response)?)
 }
 
 impl From<sqlite::Error> for Error {

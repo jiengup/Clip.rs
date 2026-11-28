@@ -1,40 +1,42 @@
-# ClipHistory
+# Clip History
 
-ClipHistory 是面向 iPhone 的本地剪贴板历史。复制后切到 ClipHistory 键盘可收录当前内容。分享面板里的「存到 ClipHistory」用于逐条保存。文本可以从键盘插入，图片通过目标 App 的系统粘贴复用。
+Clip History 保存 iPhone 上的文字和图片剪贴板历史。切到 Clip History 键盘可收录当前剪贴板，也可在系统分享面板逐条保存。键盘可直接插入文字。图片通过目标 App 的系统粘贴复用。
 
 - [产品规格与验收](ios-local-clipboard-spec.md)
-- [iOS 工程实现](ios-local-clipboard-plan.md)
+- [iOS 工程设计](ios-local-clipboard-plan.md)
 
-## 构建
+## 模拟器
 
-需要 Apple 芯片 Mac、支持 Icon Composer 的 Xcode 26 或更新版本、Rust、Native Shell 0.4.0 及配套的 iOS XCFramework。Homebrew 安装的 NSH 可自动定位。使用其他安装方式时，设置 `NATIVE_SHELL_XCFRAMEWORK` 指向相同版本的框架。
+需要 Apple 芯片 Mac、Xcode 26 或更新版本、Rust 和 Python 3。主 App 由 Cargo 构建，Native Shell 直接挂载 Rust 页面。原生控件、键盘和分享扩展通过 Rust 调用 UIKit。
 
 ```sh
 rustup target add aarch64-apple-ios-sim aarch64-apple-ios
-./scripts/prepare-ios.sh all
-open ClipHistory.xcodeproj
+./scripts/run-rust-ios.sh <Simulator-UDID>
 ```
 
-只构建一个平台时，传 `simulator` 或 `device`。修改 Rust 或 TSX 后重新执行准备脚本。脚本将 Rust 静态库和 Native Shell bundle 写到 `Apple/Generated`，Xcode 将它们与 Swift/UIKit 宿主及两个扩展一起构建。
+脚本安装 **Clip History Rust**，使用独立的 App ID 和 App Group，便于与原版对照。测试键盘时在系统设置添加「Clip History Rust」并启用完整访问。系统分享动作叫「存到 Clip History Rust」。
 
-真机签名用同一个 Apple 开发团队配置三个 target。在 `Apple/Configuration/Shared.xcconfig` 中设置自己的 `CLIP_HISTORY_BUNDLE_ID`，为三个 App ID 启用同一个 App Group。工程默认 App Group 是 `group.<主 App bundle ID>`。
+## iPhone 打包
+
+```sh
+./scripts/prepare-rust-ios.sh device
+```
+
+此命令生成 `DerivedData/ClipHistoryDevice.app` 和主 App、扩展的 entitlement 文件。三个可执行文件都由 Cargo 构建，应用图标由 Xcode 的资产编译器生成。可用 `CLIP_HISTORY_BUNDLE_ID` 和 `CLIP_HISTORY_ICLOUD_CONTAINER` 指定 Apple 开发者账户中已配置的标识，默认沿用原版的标识。安装到真机前，需为主 App、键盘和分享扩展分别配置同一开发团队的签名和 provisioning profile，并为三者启用同一个 App Group。
+
+仓库里的 `UI/`、`ClipHistory.xcodeproj` 和 Swift 源码留作旧版本的对照。当前安装包直接运行 Rust 根组件，无需构建 TypeScript 或链接 JavaScript 运行时。
 
 ## 验证
 
 ```sh
 cargo test --manifest-path rust/Cargo.toml --locked
-./scripts/prepare-ios.sh simulator
-xcodebuild -project ClipHistory.xcodeproj -scheme ClipHistory \
-  -configuration Debug -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
-  -derivedDataPath DerivedData CODE_SIGNING_ALLOWED=NO build
+cargo test --manifest-path RustApp/Cargo.toml --locked
 ```
 
-安装后在 iPhone 的「设置 → 通用 → 键盘 → 键盘」添加 ClipHistory。要测试键盘采集，开启键盘的完整访问，并在 ClipHistory 中启用键盘收录。iOS 询问跨 App 粘贴时，选择允许本次读取。首次设置后终止主 App，再在备忘录复制新文字并切到 ClipHistory 键盘。确认新条目出现、能插入，且重新打开主 App 后仍可找到。图片和分享按产品规格分别验收。
+在另一个 App 复制新文字，退出 Clip History 主 App，再切换到 Clip History 键盘。开启收录和访问权限后确认新条目出现，且点击卡片可以插入文字。用系统分享动作保存一段文字或图片，重新打开主 App 后检查它是否出现在历史中。
 
 ## iCloud Drive
 
-默认在设备本地保存。主 App 使用 **iCloud Documents** 能力。真机签名前，在 Apple Developer 账号中给主 App 的 App ID 启用 iCloud，创建并关联配置中的 `CLIP_HISTORY_ICLOUD_CONTAINER`，同时保留 App Group。键盘和分享扩展继续访问本地共享数据库。
+主 App 通过 iCloud Documents 同步。签名前将 iCloud 容器关联到主 App 的 App ID。打开设置中的 iCloud 存储后，每台设备把自己的独立快照写入 iCloud Drive 的 Clip History 目录。Rust 合并历史、图片、集合、图标、常用文字和删除记录。
 
-用户在设置开启后，开启同步的设备通过同一个 Apple 账户的「文件 → iCloud Drive → Clip History」读写应用目录。该目录由 iCloud Drive 管理并使用应用的系统标识。每台设备写自己的独立快照，Swift 在主 App 前台异步协调读写，由系统接续上传。Rust 合并历史、图片、集合、图标、自定义文字和删除记录。各设备独立应用自己的采集权限及历史保留规则。历史规则造成的删除会随历史同步。
-
-红点表示正在等待同步确认或需要重试，绿点表示当前文件已获 iCloud 上传确认且已发现的远端文件已处理，灰点表示关闭。关闭停止后续同步，本机数据与已上传文件保留。测试真机上传、下载、跨设备编辑和目录图标需要正确的 provisioning profile 和同一 Apple 账户的两台设备。
+红点表示正在等待同步确认或需要重试，绿点表示已获上传确认并处理了已发现的远端文件，灰点表示关闭。关闭后，本机数据和已上传的文件保留。使用同一 Apple 账户和已签名的两台设备验收上传、下载、跨设备编辑与目录图标。

@@ -1,5 +1,6 @@
 /Apple/Generated/
 /rust/target/
+/RustApp/target/
 /DerivedData/
 **/.DS_Store
 **/xcuserdata/
