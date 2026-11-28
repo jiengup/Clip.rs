@@ -1,0 +1,11 @@
+/Apple/Generated/
+/rust/target/
+/DerivedData/
+**/.DS_Store
+**/xcuserdata/
+
+# Keep project documentation visible even with a user-level Markdown ignore.
+!/README.md
+!/ios-feasibility.md
+!/ios-local-clipboard-plan.md
+!/ios-local-clipboard-spec.md

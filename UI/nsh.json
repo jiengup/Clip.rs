@@ -1,0 +1,54 @@
+{
+  "name": "ClipHistory",
+  "id": "com.cliphistory.ui",
+  "version": "1.0.0",
+  "build": 1,
+  "capabilities": {
+    "host": [
+      "history.list",
+      "history.detail",
+      "history.copy",
+      "history.delete",
+      "history.clear",
+      "settings.read",
+      "settings.update",
+      "app.openSettings"
+    ]
+  },
+  "theme": {
+    "cssVars": {
+      "light": {
+        "background": "#f4f6f2",
+        "foreground": "#192922",
+        "card": "#ffffff",
+        "card-foreground": "#192922",
+        "muted": "#e8eee8",
+        "muted-foreground": "#506257",
+        "primary": "#205940",
+        "primary-foreground": "#ffffff",
+        "accent": "#dcece2",
+        "accent-foreground": "#154a31",
+        "border": "#d7e2da",
+        "input": "#d7e2da",
+        "destructive": "#9f3026",
+        "ring": "#327556"
+      },
+      "dark": {
+        "background": "#16231d",
+        "foreground": "#edf4ee",
+        "card": "#1c2b23",
+        "card-foreground": "#edf4ee",
+        "muted": "#263b30",
+        "muted-foreground": "#adbeaf",
+        "primary": "#9cdbb3",
+        "primary-foreground": "#152c1e",
+        "accent": "#244d37",
+        "accent-foreground": "#c6efd2",
+        "border": "#34493b",
+        "input": "#34493b",
+        "destructive": "#ff9a91",
+        "ring": "#9cdbb3"
+      }
+    }
+  }
+}

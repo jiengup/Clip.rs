@@ -1,0 +1,118 @@
+import UIKit
+
+struct CaptureResult {
+    let saved: Int
+    let failed: Int
+    let version: Int64?
+    let message: String?
+
+    var status: String {
+        if failed == 0 {
+            return saved > 0 ? "已保存 \(saved) 项。" : "没有新增条目。"
+        }
+        let reason = message.map { " \($0)" } ?? ""
+        if saved > 0 { return "已保存 \(saved) 项，\(failed) 项未保存。\(reason)" }
+        return "\(failed) 项未保存。\(reason)"
+    }
+}
+
+@MainActor
+final class CaptureBatch {
+    private let store: ClipboardStore
+    private let source: ClipSource
+    private let automatic: Bool
+    private let id = UUID()
+    private let imageLimit: Int
+    private let providers: [NSItemProvider]
+    private var pending: [Int]
+    private var epoch: Int64?
+    private var savedCount = 0
+
+    init(
+        _ providers: [NSItemProvider], store: ClipboardStore, source: ClipSource, automatic: Bool, epoch: Int64? = nil
+    ) {
+        self.providers = providers
+        self.store = store
+        self.source = source
+        self.automatic = automatic
+        self.imageLimit = source == .keyboard ? ClipboardTransfer.keyboardImageLimit : ClipboardTransfer.appImageLimit
+        self.pending = Array(providers.indices)
+        self.epoch = epoch
+    }
+
+    func run() async -> CaptureResult {
+        guard !pending.isEmpty else {
+            return CaptureResult(saved: savedCount, failed: 0, version: nil, message: nil)
+        }
+
+        do {
+            if epoch == nil { epoch = try await store.state().epoch }
+            guard let epoch else { throw ClipboardFailure.storage }
+            let directory = try ClipboardTransfer.temporaryDirectory()
+            defer { try? FileManager.default.removeItem(at: directory) }
+
+            var decoded: [ClipImport] = []
+            var message: String?
+            for ordinal in pending {
+                try Task.checkCancellation()
+                do {
+                    let item = try await ClipboardTransfer.decode(
+                        providers[ordinal], ordinal: ordinal, directory: directory, imageLimit: imageLimit
+                    )
+                    decoded.append(item)
+                } catch {
+                    message = message ?? (error as? ClipboardFailure)?.message ?? "部分来源内容暂时无法读取。"
+                }
+            }
+
+            guard !decoded.isEmpty else {
+                return CaptureResult(saved: savedCount, failed: pending.count, version: nil, message: message)
+            }
+            try Task.checkCancellation()
+            let result = try await store.save(decoded, batchID: id, epoch: epoch, source: source, automatic: automatic)
+            let savedOrdinals = Set(decoded.map(\.ordinal))
+            pending.removeAll { savedOrdinals.contains($0) }
+            savedCount += result.saved
+            return CaptureResult(saved: savedCount, failed: pending.count, version: result.version, message: message)
+        } catch {
+            let message = (error as? ClipboardFailure)?.message ?? "保存未完成，请稍后重试。"
+            return CaptureResult(saved: savedCount, failed: pending.count, version: nil, message: message)
+        }
+    }
+}
+
+@MainActor
+final class ClipboardCapture {
+    struct Attempt {
+        let revision: Int
+        let providers: [NSItemProvider]
+    }
+
+    private var attemptedRevision: Int?
+    private var committedRevision: Int?
+
+    func reset() {
+        attemptedRevision = nil
+        committedRevision = nil
+    }
+
+    func currentAttempt() -> Attempt? {
+        let pasteboard = UIPasteboard.general
+        let revision = pasteboard.changeCount
+        guard attemptedRevision != revision, committedRevision != revision else { return nil }
+        attemptedRevision = revision
+        let providers = pasteboard.itemProviders
+        guard revision == pasteboard.changeCount else {
+            attemptedRevision = nil
+            return nil
+        }
+        guard !providers.contains(where: {
+            $0.hasItemConformingToTypeIdentifier(ClipboardTransfer.localExportType)
+        }) else { return nil }
+        return Attempt(revision: revision, providers: providers)
+    }
+
+    func markCommitted(_ revision: Int) {
+        committedRevision = revision
+    }
+}
