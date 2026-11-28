@@ -130,12 +130,12 @@ test("saves custom text with an optional title", async () => {
   await app.press("集合");
   await app.waitFor("全部内容");
   expect(app.host.calls().filter(({ name }) => name === "snippets.list")).toEqual([]);
-  await app.press("全部内容");
   await app.press("id:collections-add");
-  await app.press("添加常用文字");
+  await app.press("添加常用文本");
   await app.type("标题", "预约");
   await app.type("正文", "请确认时间");
   await app.press("保存");
+  await app.press("全部内容");
   await app.waitFor("请确认时间");
   expect(saved).toEqual({ title: "预约", text: "请确认时间" });
 });
@@ -157,17 +157,20 @@ test("creates a collection with an emoji and adds text to it", async () => {
     },
   });
   await app.press("集合");
+  await app.press("全部内容");
   await app.press("id:collections-add");
-  await app.press("新建集合");
-  await app.type("集合名称", "工作");
-  await app.type("自定义 emoji", "🌿");
-  await app.press("保存集合");
+  await app.press("添加集合");
+  await app.type("名称", "工作");
+  await app.type("自定义图标", "🌿");
+  await app.press("保存");
+  await app.press("id:collections-back");
   await app.waitFor("工作");
   expect(collection?.icon).toEqual("🌿");
-  await app.press("工作");
   await app.press("id:collections-add");
-  await app.press("添加常用文字");
+  await app.press("添加常用文本");
   await app.type("正文", "会议纪要");
+  await app.press("id:snippet-collection");
+  await app.press("工作");
   await app.press("保存");
   expect(app.host.calls().filter(({ name }) => name === "snippets.save")).toEqual([
     { name: "snippets.save", data: { collectionId: "7", title: "", text: "会议纪要" } },
@@ -204,12 +207,17 @@ test("configures retention limits and cleans only the selected age scope", async
   await app.press("id:open-settings");
   await app.press("id:storage-history");
   await app.waitFor("3 条 · 3 KiB");
-  await app.type("最多保留条数", "50");
-  await app.type("最多保留天数", "30");
   app.onDialog(() => "删除");
-  await app.press("保存保留规则");
+  await app.press("id:retention-maxRecords");
+  await app.press("50 条");
   await app.waitFor("保留规则已保存。");
-  expect(retention).toEqual({ maxRecords: 50, maxDays: 30 });
+  expect(retention).toEqual({ maxRecords: 50 });
+  await app.press("id:retention-maxDays");
+  await app.press("自定义…");
+  await app.type("自定义保留值", "42");
+  await app.press("应用");
+  await app.waitUntil(() => retention.maxDays === 42);
+  expect(retention).toEqual({ maxRecords: 50, maxDays: 42 });
 
   await app.press("id:clean-week");
   await app.waitFor("0 条 · 0 B");
@@ -294,4 +302,29 @@ test("swipes history rows to edit, add to a collection, and delete", async () =>
     { name: "history.addToCollection", data: { id: "2", collectionId: "9" } },
     { name: "history.delete", data: { id: "2" } },
   ]);
+});
+
+test("searches collection names and the contents of the selected collection", async () => {
+  const app = await open("./App.tsx", {
+    host: { handlers: {
+      "history.list": { version: 1, items: [] },
+      "collections.list": { items: [{ id: "7", name: "工作" }, { id: "8", name: "旅行" }] },
+      "snippets.list": ({ query }: { query?: string }) => ({
+        items: !query || "会议纪要".includes(query)
+          ? [{ id: "1", title: "会议纪要", preview: "周计划" }]
+          : [],
+      }),
+    } },
+  });
+
+  await app.press("集合");
+  await app.type("id:collections-search", "工作");
+  expect(app.shows("旅行")).toBe(false);
+  await app.press("工作");
+  await app.waitFor("会议纪要");
+  await app.type("id:collections-search", "地址");
+  await app.waitFor("没有匹配的内容");
+  expect(app.host.calls().filter(({ name }) => name === "snippets.list").at(-1)).toEqual({
+    name: "snippets.list", data: { collectionId: "7", query: "地址" },
+  });
 });

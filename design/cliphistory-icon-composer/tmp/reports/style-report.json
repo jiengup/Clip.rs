@@ -10,7 +10,7 @@
   ],
   "deliverable_type": "icon-composer-package",
   "source_reference": "",
-  "brief": "An original ClipHistory app icon. A folded muted mauve text clipping sits in front of a rotated lavender clipping on porcelain. The supplied Dock screenshot guides style only: simple frontal silhouettes and restrained color on a light background.",
+  "brief": "An original ClipHistory app icon. A folded celadon green text clipping sits in front of a rotated pale green clipping on porcelain. The supplied Dock screenshot guides style only: simple frontal silhouettes and restrained color on a light background.",
   "renderer": "@resvg/resvg-js",
   "generated_files": [
     "cliphistory-icon-composer.preview.svg",
@@ -152,7 +152,7 @@
           {
             "appearance": "dark",
             "value": {
-              "solid": "extended-srgb:1.00000,1.00000,1.00000,1.00000"
+              "solid": "extended-srgb:0.95686,1.00000,0.97255,1.00000"
             }
           },
           {
@@ -178,7 +178,7 @@
           {
             "appearance": "dark",
             "value": {
-              "solid": "extended-srgb:0.78824,0.72941,1.00000,1.00000"
+              "solid": "extended-srgb:0.72549,0.86667,0.79608,1.00000"
             }
           },
           {
@@ -204,7 +204,7 @@
           {
             "appearance": "dark",
             "value": {
-              "solid": "extended-srgb:0.39608,0.31765,0.88235,1.00000"
+              "solid": "extended-srgb:0.22353,0.45882,0.38431,1.00000"
             }
           },
           {
@@ -230,7 +230,7 @@
           {
             "appearance": "dark",
             "value": {
-              "solid": "extended-srgb:0.44314,0.38039,0.80784,1.00000"
+              "solid": "extended-srgb:0.40784,0.61569,0.53725,1.00000"
             }
           },
           {
@@ -254,7 +254,7 @@
     },
     "shadow": {
       "kind": "neutral",
-      "opacity": 0.38
+      "opacity": 0.57
     }
   },
   "icon_composer_json_layer_order": "front-to-back",
@@ -313,7 +313,7 @@
   "icon_composer_fill": {
     "linear-gradient": [
       "extended-srgb:1.00000,1.00000,1.00000,1.00000",
-      "extended-srgb:0.92157,0.91373,0.95294,1.00000"
+      "extended-srgb:0.89804,0.93333,0.91373,1.00000"
     ],
     "orientation": {
       "start": {

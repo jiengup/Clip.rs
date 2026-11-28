@@ -5,7 +5,7 @@
     "iOS"
   ],
   "deliverable_type": "icon-composer-package",
-  "brief": "An original ClipHistory app icon. A folded muted mauve text clipping sits in front of a rotated lavender clipping on porcelain. The supplied Dock screenshot guides style only: simple frontal silhouettes and restrained color on a light background.",
+  "brief": "An original ClipHistory app icon. A folded celadon green text clipping sits in front of a rotated pale green clipping on porcelain. The supplied Dock screenshot guides style only: simple frontal silhouettes and restrained color on a light background.",
   "semantic_icon_design": {
     "version": "semantic-icon-design/v0.1",
     "route": "direct-authored-package",
@@ -34,7 +34,7 @@
       "type": "linear-gradient",
       "gradient_stops": [
         "#FFFFFF",
-        "#EBE9F3"
+        "#E5EEE9"
       ]
     },
     "layers": [
@@ -67,7 +67,7 @@
   "fill": {
     "linear-gradient": [
       "extended-srgb:1.00000,1.00000,1.00000,1.00000",
-      "extended-srgb:0.92157,0.91373,0.95294,1.00000"
+      "extended-srgb:0.89804,0.93333,0.91373,1.00000"
     ],
     "orientation": {
       "start": {
@@ -86,14 +86,14 @@
       "lighting": "individual",
       "shadow": {
         "kind": "neutral",
-        "opacity": 0.38
+        "opacity": 0.57
       }
     }
   },
   "layers": [
     {
       "name": "background",
-      "defs": "<linearGradient id=\"porcelain\" x1=\"0%\" y1=\"0%\" x2=\"0%\" y2=\"100%\"><stop stop-color=\"#FFFFFF\"/><stop offset=\"1\" stop-color=\"#EBE9F3\"/></linearGradient>",
+      "defs": "<linearGradient id=\"porcelain\" x1=\"0%\" y1=\"0%\" x2=\"0%\" y2=\"100%\"><stop stop-color=\"#FFFFFF\"/><stop offset=\"1\" stop-color=\"#E5EEE9\"/></linearGradient>",
       "svg": "<rect width=\"1024\" height=\"1024\" fill=\"url(#porcelain)\"/>",
       "composer": {
         "include": false
@@ -101,7 +101,7 @@
     },
     {
       "name": "archived clipping",
-      "svg": "<path d=\"M331 274 L542 207 C581 195 621 217 633 256 L746 609 C758 648 736 688 697 700 L420 789 C381 801 341 779 329 740 L216 387 C204 348 226 308 265 296 Z\" fill=\"#BDB3D7\"/>",
+      "svg": "<path d=\"M331 274 L542 207 C581 195 621 217 633 256 L746 609 C758 648 736 688 697 700 L420 789 C381 801 341 779 329 740 L216 387 C204 348 226 308 265 296 Z\" fill=\"#A8CCBA\"/>",
       "composer": {
         "format": "svg",
         "glass": true,
@@ -109,7 +109,7 @@
           {
             "appearance": "dark",
             "value": {
-              "solid": "extended-srgb:0.44314,0.38039,0.80784,1.00000"
+              "solid": "extended-srgb:0.40784,0.61569,0.53725,1.00000"
             }
           },
           {
@@ -123,7 +123,7 @@
     },
     {
       "name": "current clipping",
-      "svg": "<path d=\"M414 275 H622 C643 275 658 282 673 297 L767 391 C782 406 790 426 790 447 V738 C790 781 755 816 712 816 H414 C371 816 336 781 336 738 V353 C336 310 371 275 414 275 Z\" fill=\"#8D82B1\"/>",
+      "svg": "<path d=\"M414 275 H622 C643 275 658 282 673 297 L767 391 C782 406 790 426 790 447 V738 C790 781 755 816 712 816 H414 C371 816 336 781 336 738 V353 C336 310 371 275 414 275 Z\" fill=\"#4D8574\"/>",
       "composer": {
         "format": "svg",
         "glass": true,
@@ -131,7 +131,7 @@
           {
             "appearance": "dark",
             "value": {
-              "solid": "extended-srgb:0.39608,0.31765,0.88235,1.00000"
+              "solid": "extended-srgb:0.22353,0.45882,0.38431,1.00000"
             }
           },
           {
@@ -145,7 +145,7 @@
     },
     {
       "name": "folded corner",
-      "svg": "<path d=\"M627 275 C645 276 660 284 673 297 L767 391 C775 399 781 408 785 419 H678 C650 419 627 396 627 368 Z\" fill=\"#D9D1E9\"/>",
+      "svg": "<path d=\"M627 275 C645 276 660 284 673 297 L767 391 C775 399 781 408 785 419 H678 C650 419 627 396 627 368 Z\" fill=\"#D3E8DD\"/>",
       "composer": {
         "format": "svg",
         "glass": false,
@@ -153,7 +153,7 @@
           {
             "appearance": "dark",
             "value": {
-              "solid": "extended-srgb:0.78824,0.72941,1.00000,1.00000"
+              "solid": "extended-srgb:0.72549,0.86667,0.79608,1.00000"
             }
           },
           {
@@ -167,7 +167,7 @@
     },
     {
       "name": "snippet lines",
-      "svg": "<path d=\"M459 501 H665 A18 18 0 0 1 665 537 H459 A18 18 0 0 1 459 501 Z M459 594 H590 A18 18 0 0 1 590 630 H459 A18 18 0 0 1 459 594 Z\" fill=\"#FCFAFF\"/>",
+      "svg": "<path d=\"M459 501 H665 A18 18 0 0 1 665 537 H459 A18 18 0 0 1 459 501 Z M459 594 H590 A18 18 0 0 1 590 630 H459 A18 18 0 0 1 459 594 Z\" fill=\"#F7FFFA\"/>",
       "composer": {
         "format": "svg",
         "glass": false,
@@ -175,7 +175,7 @@
           {
             "appearance": "dark",
             "value": {
-              "solid": "extended-srgb:1.00000,1.00000,1.00000,1.00000"
+              "solid": "extended-srgb:0.95686,1.00000,0.97255,1.00000"
             }
           },
           {

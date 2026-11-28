@@ -31,6 +31,13 @@ final class ClipboardHostViewController: UIViewController {
         let store = self.store
         shell.register(component: "ClipboardImage") { _ in ClipboardImageComponent(store: store) }
         shell.register(component: "CollectionIcon") { _ in CollectionIconComponent() }
+        shell.params = ["nativeUI": true]
+        shell.register(component: "NativeMenuButton", NativeMenuButton.init)
+        shell.register(component: "NativeSegments", NativeSegments.init)
+        shell.register(component: "NativeTabBar", NativeTabBar.init)
+        shell.register(component: "NativeSwitch", NativeSwitch.init)
+        shell.register(component: "NativeSelectableText", NativeSelectableText.init)
+        shell.register(component: "NativeHistoryList") { NativeHistoryList($0, store: store) }
         cloud.onStatus = { [weak self] status in self?.shell.send("cloud.changed", status) }
         cloud.onHistoryChanged = { [weak self] version in self?.historyChanged(version) }
         configureBridge()
@@ -182,7 +189,7 @@ final class ClipboardHostViewController: UIViewController {
         handle("snippets.list") { host, args in
             let before = (args["before"] as? String).flatMap(Int64.init)
             let collection = (args["collectionId"] as? String).flatMap(Int64.init)
-            let page = try await host.store.snippets(before: before, collection: collection)
+            let page = try await host.store.snippets(before: before, collection: collection, query: args["query"] as? String ?? "")
             var response: [String: Any] = [
                 "items": page.items.map { ["id": String($0.id), "title": $0.title, "preview": $0.preview, "kind": $0.kind] }
             ]
@@ -234,6 +241,9 @@ final class ClipboardHostViewController: UIViewController {
                 }
             ]
         }
+        handle("collections.symbols") { _, _ in
+            ["names": CollectionSymbolCatalog.available]
+        }
         handle("collections.save") { host, args in
             let id = (args["id"] as? String).flatMap(Int64.init)
             let icon = (args["icon"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -249,6 +259,19 @@ final class ClipboardHostViewController: UIViewController {
         }
         handle("collections.delete") { host, args in
             let result = try await host.store.deleteCollection(host.clipID(args))
+            host.historyChanged(result.version)
+            return ["version": result.version]
+        }
+        handle("collections.clear") { host, args in
+            guard let group = args["group"] as? String else {
+                throw ClipboardFailure(code: "invalidID", message: "无法读取要清空的范围。")
+            }
+            let scope: [String: Any]
+            switch group {
+            case "all", "ungrouped": scope = ["kind": group]
+            default: scope = ["kind": "collection", "id": try host.clipID(["id": group])]
+            }
+            let result = try await host.store.clearSnippets(scope)
             host.historyChanged(result.version)
             return ["version": result.version]
         }
@@ -272,12 +295,20 @@ final class ClipboardHostViewController: UIViewController {
             try await Self.openAppSettings()
         }
         handle("permissions.open") { _, _ in
-            try await Self.openAppSettings()
+            let result = try await Self.openAppSettings()
+            ClipboardPermissionEvidence.sharedDefaults?.removeObject(forKey: ClipboardPermissionEvidence.keyboardKey)
+            ClipboardPermissionEvidence.sharedDefaults?.removeObject(forKey: ClipboardPermissionEvidence.pasteKey)
+            return result
         }
         handle("permissions.read") { _, _ in
-            [
-                "keyboardFullAccess": ClipboardPermissionEvidence.sharedDefaults?.object(forKey: ClipboardPermissionEvidence.keyboardKey) ?? NSNull(),
-                "pasteFromOtherApps": ClipboardPermissionEvidence.sharedDefaults?.object(forKey: ClipboardPermissionEvidence.pasteKey) ?? NSNull()
+            let defaults = ClipboardPermissionEvidence.sharedDefaults
+            func verified(_ key: String) -> Any {
+                guard defaults?.bool(forKey: key) == true else { return NSNull() }
+                return true
+            }
+            return [
+                "keyboardFullAccess": verified(ClipboardPermissionEvidence.keyboardKey),
+                "pasteFromOtherApps": verified(ClipboardPermissionEvidence.pasteKey)
             ]
         }
     }
@@ -290,7 +321,14 @@ final class ClipboardHostViewController: UIViewController {
     }
 
     private func observedPasteAccess(_ succeeded: Bool) {
-        ClipboardPermissionEvidence.sharedDefaults?.set(succeeded, forKey: ClipboardPermissionEvidence.pasteKey)
+        guard isActive else { return }
+        let defaults = ClipboardPermissionEvidence.sharedDefaults
+        if succeeded {
+            defaults?.set(true, forKey: ClipboardPermissionEvidence.pasteKey)
+        } else {
+            // A failed pasteboard read does not reveal the user's Settings choice.
+            defaults?.removeObject(forKey: ClipboardPermissionEvidence.pasteKey)
+        }
         shell.send("permissions.changed", [:])
     }
 
@@ -331,7 +369,9 @@ final class ClipboardHostViewController: UIViewController {
         }
 
         isSaving = true
-        let batch = CaptureBatch(providers, store: store, source: .app, automatic: automatic, epoch: epoch)
+        let batch = CaptureBatch(
+            providers, store: store, source: .app, automatic: automatic, epoch: epoch, deduplicateLatest: !automatic
+        )
         if !automatic { status("正在保存…", error: false) }
         Task {
             let result = await batch.run()
@@ -392,7 +432,24 @@ private final class ClipboardPasteComponent: NshComponent {
     let view: UIView
 
     init(onPaste: @escaping ([NSItemProvider]) -> Void) {
-        view = PasteReceiver(compact: true, round: true, onPaste: onPaste)
+        let receiver = PasteReceiver(compact: true, round: true, onPaste: onPaste)
+        if #available(iOS 26.0, *) {
+            let effect = UIGlassEffect()
+            effect.isInteractive = true
+            let glass = UIVisualEffectView(effect: effect)
+            glass.cornerConfiguration = .capsule()
+            receiver.translatesAutoresizingMaskIntoConstraints = false
+            glass.contentView.addSubview(receiver)
+            NSLayoutConstraint.activate([
+                receiver.topAnchor.constraint(equalTo: glass.contentView.topAnchor, constant: 2),
+                receiver.bottomAnchor.constraint(equalTo: glass.contentView.bottomAnchor, constant: -2),
+                receiver.leadingAnchor.constraint(equalTo: glass.contentView.leadingAnchor, constant: 2),
+                receiver.trailingAnchor.constraint(equalTo: glass.contentView.trailingAnchor, constant: -2)
+            ])
+            view = glass
+        } else {
+            view = receiver
+        }
     }
 
     func setProp(_ name: String, _ value: Any?) {}

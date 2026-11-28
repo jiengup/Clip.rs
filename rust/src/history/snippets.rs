@@ -27,12 +27,21 @@ CREATE TABLE snippet_image (
     thumbnail_blob BLOB
 );";
 
+#[derive(serde::Deserialize)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub(crate) enum ClearGroup {
+    All,
+    Ungrouped,
+    Collection { id: i64 },
+}
+
 impl History {
     pub(crate) fn snippets(
         &self,
         before: Option<i64>,
         limit: usize,
         collection: Option<i64>,
+        query: &str,
     ) -> Result<Json> {
         let limit = limit.clamp(1, 100);
         self.transaction("BEGIN", || {
@@ -43,11 +52,13 @@ impl History {
                  LEFT JOIN snippet_membership m ON m.snippet_id = s.id
                  LEFT JOIN snippet_image i ON i.snippet_id = s.id
                  WHERE (?1 IS NULL OR s.id < ?1) AND (?3 IS NULL OR m.collection_id = ?3)
+                   AND (?4 = '' OR instr(lower(s.title), lower(?4)) > 0 OR instr(lower(s.body), lower(?4)) > 0)
                  ORDER BY s.id DESC LIMIT ?2",
                 &[
                     before.map_or(Value::Null, Value::Integer),
                     Value::Integer(limit as i64 + 1),
                     collection.map_or(Value::Null, Value::Integer),
+                    Value::Text(query.trim()),
                 ],
             )?;
             let mut items = Vec::new();
@@ -231,6 +242,26 @@ impl History {
             self.snippet(id)?;
             self.0
                 .run("DELETE FROM snippet WHERE id = ?1", &[Value::Integer(id)])?;
+            self.bump_version()?;
+            Ok(json!({"version": self.state()?.version}))
+        })
+    }
+
+    pub(crate) fn clear_snippets(&self, group: ClearGroup) -> Result<Json> {
+        self.transaction("BEGIN IMMEDIATE", || {
+            match group {
+                ClearGroup::All => self.0.run("DELETE FROM snippet", &[])?,
+                ClearGroup::Ungrouped => self.0.run(
+                    "DELETE FROM snippet WHERE id NOT IN (SELECT snippet_id FROM snippet_membership)",
+                    &[],
+                )?,
+                ClearGroup::Collection { id } => self.0.run(
+                    "DELETE FROM snippet WHERE id IN (
+                         SELECT snippet_id FROM snippet_membership WHERE collection_id = ?1
+                     )",
+                    &[Value::Integer(id)],
+                )?,
+            }
             self.bump_version()?;
             Ok(json!({"version": self.state()?.version}))
         })

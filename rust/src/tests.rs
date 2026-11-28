@@ -50,6 +50,19 @@ impl Fixture {
             .unwrap()
             .to_vec()
     }
+
+    fn import_latest(&self, batch: &str, items: Vec<Json>) -> Json {
+        let epoch = self.request(json!({ "op": "state" }))["epoch"].clone();
+        self.request(json!({
+            "op": "save",
+            "batchId": batch,
+            "epoch": epoch,
+            "source": "app",
+            "automatic": false,
+            "deduplicateLatest": true,
+            "items": items
+        }))
+    }
 }
 
 fn text(ordinal: i64, value: &str) -> Json {
@@ -146,6 +159,65 @@ fn explicit_partial_retry_saves_each_ordinal_once() {
             .map(|item| item["preview"].as_str().unwrap())
             .collect::<Vec<_>>(),
         ["B", "C", "A"]
+    );
+}
+
+#[test]
+fn manual_import_skips_only_the_latest_matching_content() {
+    let fixture = Fixture::new();
+    let a = text(0, "A 🌱");
+    let first = fixture.import_latest("first import", vec![a.clone()]);
+    assert_eq!(first["saved"], 1);
+
+    let duplicate = fixture.import_latest("second tap", vec![a.clone()]);
+    assert_eq!(duplicate["saved"], 0);
+    assert_eq!(duplicate["version"], first["version"]);
+
+    fixture.save("B shared", false, vec![text(0, "B")]);
+    assert_eq!(
+        fixture.import_latest("A again", vec![a.clone()])["saved"],
+        1
+    );
+    assert_eq!(fixture.save("A shared", false, vec![a.clone()])["saved"], 1);
+    let copy = fixture.request(json!({
+        "op": "save", "batchId": "A manually copied", "epoch": 0, "source": "app",
+        "automatic": false, "items": [a]
+    }));
+    assert_eq!(copy["saved"], 1);
+}
+
+#[test]
+fn manual_import_compares_images_and_keeps_new_items_in_a_retried_batch() {
+    let fixture = Fixture::new();
+    let path = fixture.dir.path().join("imported-image");
+    fs::write(&path, b"original image bytes").unwrap();
+    let image = json!({
+        "ordinal": 1, "kind": "image", "path": path, "uti": "public.png",
+        "width": 40, "height": 20
+    });
+    let clipboard = vec![text(0, "caption"), image.clone()];
+    assert_eq!(
+        fixture.import_latest("image", clipboard.clone())["saved"],
+        2
+    );
+    assert_eq!(
+        fixture.import_latest("second tap", clipboard.clone())["saved"],
+        0
+    );
+    fs::write(&path, b"different image bytes").unwrap();
+    assert_eq!(fixture.import_latest("new image", clipboard)["saved"], 2);
+
+    assert_eq!(
+        fixture.import_latest("retry", vec![text(0, "same text twice")])["saved"],
+        1
+    );
+    assert_eq!(
+        fixture.import_latest("retry", vec![text(1, "same text twice")])["saved"],
+        1
+    );
+    assert_eq!(
+        fixture.import_latest("retry", vec![text(1, "same text twice")])["saved"],
+        0
     );
 }
 
@@ -378,8 +450,12 @@ fn collections_filter_and_delete_without_losing_snippets() {
 }
 
 #[test]
-fn history_policy_defaults_to_unlimited_and_applies_both_limits() {
+fn history_policy_defaults_to_500_records_and_applies_both_limits() {
     let fixture = Fixture::new();
+    assert_eq!(
+        fixture.request(json!({"op": "historyManagement"}))["retention"],
+        json!({"maxRecords": 500, "maxDays": null})
+    );
     fixture.save("old", false, vec![text(0, "old")]);
     {
         let db = Database::open(&fixture.database, false).unwrap();
@@ -394,7 +470,7 @@ fn history_policy_defaults_to_unlimited_and_applies_both_limits() {
     let management = fixture.request(json!({"op": "historyManagement"}));
     assert_eq!(
         management["retention"],
-        json!({"maxRecords": null, "maxDays": null})
+        json!({"maxRecords": 500, "maxDays": null})
     );
     assert_eq!(fixture.entries().len(), 1);
     fixture.save("new", false, vec![text(0, "new-1"), text(1, "new-2")]);
@@ -423,6 +499,11 @@ fn history_policy_defaults_to_unlimited_and_applies_both_limits() {
     }
     fixture.request(json!({"op": "maintainHistory"}));
     assert_eq!(fixture.entries().len(), 1);
+    fixture.request(json!({"op": "setRetention"}));
+    assert_eq!(
+        fixture.request(json!({"op": "historyManagement"}))["retention"],
+        json!({"maxRecords": null, "maxDays": null})
+    );
 }
 
 #[test]
@@ -716,4 +797,51 @@ fn schema_six_archives_merge_before_syncing_edited_history_and_collection_images
     first
         .request(json!({"op": "snippetImage", "id": snippets["items"][0]["id"], "path": exported}));
     assert_eq!(fs::read(exported).unwrap(), b"photo");
+}
+
+#[test]
+fn searches_snippets_by_title_and_body_and_clears_only_the_selected_group() {
+    let fixture = Fixture::new();
+    for name in ["工作", "旅行"] {
+        fixture.request(json!({ "op": "saveCollection", "name": name }));
+    }
+    let collections = fixture.request(json!({ "op": "collections" }));
+    let work = &collections["items"][0]["id"];
+    let travel = &collections["items"][1]["id"];
+    fixture.request(json!({
+        "op": "saveSnippet", "collectionId": work, "title": "Work",
+        "text": "常用回复"
+    }));
+    fixture.request(json!({
+        "op": "saveSnippet", "collectionId": travel, "title": "Address",
+        "text": "WORK trip"
+    }));
+    for (keyword, group, expected) in [
+        ("work", Json::Null, 2),
+        ("work", work.clone(), 1),
+        ("address", work.clone(), 0),
+        ("回复", work.clone(), 1),
+    ] {
+        let result =
+            fixture.request(json!({ "op": "snippets", "collectionId": group, "query": keyword }));
+        assert_eq!(result["items"].as_array().unwrap().len(), expected);
+    }
+    fixture.save("local-clip", false, vec![text(0, "keep history")]);
+    fixture
+        .request(json!({ "op": "clearSnippets", "group": { "kind": "collection", "id": work } }));
+    assert_eq!(
+        fixture.request(json!({ "op": "snippets" }))["items"]
+            .as_array()
+            .unwrap()
+            .len(),
+        1
+    );
+    assert_eq!(
+        fixture.request(json!({ "op": "collections" }))["items"]
+            .as_array()
+            .unwrap()
+            .len(),
+        2
+    );
+    assert_eq!(fixture.entries().len(), 1);
 }

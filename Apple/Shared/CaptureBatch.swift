@@ -21,6 +21,7 @@ final class CaptureBatch {
     private let store: ClipboardStore
     private let source: ClipSource
     private let automatic: Bool
+    private let deduplicateLatest: Bool
     private let id = UUID()
     private let imageLimit: Int
     private let providers: [NSItemProvider]
@@ -29,12 +30,14 @@ final class CaptureBatch {
     private var savedCount = 0
 
     init(
-        _ providers: [NSItemProvider], store: ClipboardStore, source: ClipSource, automatic: Bool, epoch: Int64? = nil
+        _ providers: [NSItemProvider], store: ClipboardStore, source: ClipSource, automatic: Bool,
+        epoch: Int64? = nil, deduplicateLatest: Bool = false
     ) {
         self.providers = providers
         self.store = store
         self.source = source
         self.automatic = automatic
+        self.deduplicateLatest = deduplicateLatest
         self.imageLimit = source == .keyboard ? ClipboardTransfer.keyboardImageLimit : ClipboardTransfer.appImageLimit
         self.pending = Array(providers.indices)
         self.epoch = epoch
@@ -69,7 +72,9 @@ final class CaptureBatch {
                 return CaptureResult(saved: savedCount, failed: pending.count, version: nil, message: message)
             }
             try Task.checkCancellation()
-            let result = try await store.save(decoded, batchID: id, epoch: epoch, source: source, automatic: automatic)
+            let result = try await store.save(
+                decoded, batchID: id, epoch: epoch, source: source, automatic: automatic, deduplicateLatest: deduplicateLatest
+            )
             let savedOrdinals = Set(decoded.map(\.ordinal))
             pending.removeAll { savedOrdinals.contains($0) }
             savedCount += result.saved

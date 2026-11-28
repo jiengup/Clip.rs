@@ -11,7 +11,7 @@ use std::path::Path;
 
 mod cloud;
 pub(super) mod maintenance;
-mod snippets;
+pub(super) mod snippets;
 
 const SCHEMA_VERSION: i64 = 7;
 const THUMBNAIL_UTI: &str = "public.jpeg";
@@ -282,6 +282,7 @@ impl History {
         epoch: i64,
         source: Source,
         automatic: bool,
+        deduplicate_latest: bool,
         items: Vec<ImportItem>,
     ) -> Result<Json> {
         let mut items = items
@@ -302,6 +303,9 @@ impl History {
                 return Err(Error::new("cleared", "history was cleared during import"));
             }
             if items.is_empty() {
+                return Ok(json!({ "saved": 0, "version": state.version }));
+            }
+            if deduplicate_latest && self.latest_matches_import(batch_id, &items)? {
                 return Ok(json!({ "saved": 0, "version": state.version }));
             }
             if automatic {
@@ -337,6 +341,23 @@ impl History {
             if saved > 0 || pruned { self.bump_version()?; }
             Ok(json!({ "saved": saved, "version": self.state()?.version }))
         })
+    }
+
+    fn latest_matches_import(&self, batch_id: &str, items: &[Staged]) -> Result<bool> {
+        let mut latest = self.0.prepare(
+            "SELECT p.fingerprint FROM clip_event e JOIN clip_payload p ON p.id = e.payload_id
+             WHERE NOT EXISTS (SELECT 1 FROM clip_event WHERE batch_id = ?2)
+             ORDER BY e.saved_at DESC, e.id DESC LIMIT ?1",
+            &[Value::Integer(items.len() as i64), Value::Text(batch_id)],
+        )?;
+        // Time and ID order put the final pasted item first in the history.
+        // A partially written batch still uses ordinal-based retries.
+        for item in items.iter().rev() {
+            if !latest.step()? || latest.bytes(0) != item.hash {
+                return Ok(false);
+            }
+        }
+        Ok(true)
     }
 
     fn bump_version(&self) -> Result<()> {

@@ -1,7 +1,7 @@
 import { createAnimatedValue, effect, List, signal, Text, View, type JSX } from "nsh";
-import { AlertDialog, Input } from "nsh/base";
-import { ClipboardImage, ClipboardPasteButton, CollectionIcon, type ClipSummary, type Filter } from "./bridge";
-import { Action, formatSavedAt, glassStyle } from "./components";
+import { AlertDialog } from "nsh/base";
+import { ClipboardImage, ClipboardPasteButton, CollectionIcon, hasNativeUI, NativeHistoryList, NativeSegments, type ClipSummary, type Filter } from "./bridge";
+import { Action, formatSavedAt, LargeTitle, SearchField } from "./components";
 
 const filters: { id: Filter; label: string }[] = [
   { id: "all", label: "全部" },
@@ -155,48 +155,34 @@ export function History(props: {
   const searchActive = () => props.query.length > 0 || props.filter !== "all";
   return (
     <>
-      <View class="gap-3 px-5 pb-3 pt-3">
-        <View class="flex-row items-center justify-between">
-          <Text role="header" class="text-[34px] font-bold text-foreground">历史</Text>
-          <View class="h-11 w-11 shrink-0 rounded-full" style={glassStyle}>
-            <ClipboardPasteButton class="h-11 w-11" />
+      <View class="gap-3 px-5 pb-2 pt-3">
+        <View class="min-h-12 flex-row items-center justify-between gap-3">
+          <LargeTitle label="历史" />
+          <ClipboardPasteButton class="h-12 w-12 shrink-0" />
+        </View>
+        <SearchField label="搜索历史" testID="history-search" value={props.query}
+          onChange={(value) => { revealed.set(undefined); props.onQuery(value); }} />
+        <If when={hasNativeUI} else={
+          <View role="tablist" class="flex-row items-stretch rounded-xl bg-muted p-1">
+            <Each of={filters}>
+              {(filter) => (
+                <View
+                  role="tab"
+                  accessibilityState={{ selected: filter().id === props.filter }}
+                  onPress={() => { revealed.set(undefined); props.onFilter(filter().id); }}
+                  testID={`filter-${filter().id}`}
+                  class={`min-h-9 flex-1 items-center justify-center rounded-lg ${filter().id === props.filter ? "bg-card" : "active:bg-accent"}`}
+                >
+                  <Text class="text-sm font-medium text-foreground">{filter().label}</Text>
+                </View>
+              )}
+            </Each>
           </View>
-        </View>
-        <View class="min-h-11 flex-row items-center gap-2 rounded-xl bg-muted px-3">
-          <CollectionIcon icon="magnifyingglass" tint="secondary" class="h-4 w-4 shrink-0" />
-          <Input
-            accessibilityLabel="搜索历史"
-            role="search"
-            placeholder="搜索历史"
-            value={props.query}
-            onChange={({ value }) => { revealed.set(undefined); props.onQuery(value); }}
-            autoCapitalize="none"
-            autoCorrect={false}
-            returnKeyType="search"
-            testID="history-search"
-            class="min-h-11 flex-1 text-base text-foreground"
-          />
-          <If when={props.query}>
-            <View role="button" accessibilityLabel="清除搜索" onPress={() => props.onQuery("")} class="h-11 w-9 items-center justify-center">
-              <CollectionIcon icon="xmark.circle.fill" tint="secondary" class="h-4 w-4" />
-            </View>
-          </If>
-        </View>
-        <View role="tablist" class="flex-row items-stretch rounded-xl bg-muted p-1">
-          <Each of={filters}>
-            {(filter) => (
-              <View
-                role="tab"
-                accessibilityState={{ selected: filter().id === props.filter }}
-                onPress={() => { revealed.set(undefined); props.onFilter(filter().id); }}
-                testID={`filter-${filter().id}`}
-                class={`min-h-9 flex-1 items-center justify-center rounded-lg ${filter().id === props.filter ? "bg-card" : "active:bg-accent"}`}
-              >
-                <Text class="text-sm font-medium text-foreground">{filter().label}</Text>
-              </View>
-            )}
-          </Each>
-        </View>
+        }>
+          <NativeSegments class="h-9 w-full" labels={filters.map(({ label }) => label)}
+            index={filters.findIndex(({ id }) => id === props.filter)}
+            onSelect={({ index }) => { const filter = filters[index]; if (filter) props.onFilter(filter.id); }} />
+        </If>
       </View>
       <If when={props.items.length > 0} else={
         <View class="flex-1 items-center justify-center gap-3 px-8 pb-20">
@@ -212,35 +198,43 @@ export function History(props: {
           </If>
         </View>
       }>
-        <List
-          each={props.items}
-          keyExtractor={(item) => item.id}
-          estimatedItemSize={86}
-          class="flex-1"
-          contentStyle={{ paddingBottom: 96 }}
-          keyboardDismissMode="on-drag"
-          onLoadMore={props.onMore}
-          onRefresh={props.onRefresh}
-          refreshing={props.loading}
-          testID="history-list"
-          footer={() => (
-            <If when={props.hasMore}>
-              <View class="mx-5 mt-2">
-                <Action label={props.loading ? "正在读取" : "加载更早的记录"} disabled={props.loading} onPress={props.onMore} />
-              </View>
-            </If>
-          )}
-        >
-          {(item) => (
-            <HistoryRow
-              item={item()}
-              revealed={revealed()}
-              onReveal={(value) => revealed.set(value)}
-              onOpen={() => props.onOpen(item().id)}
-              onAction={(action) => ({ edit: props.onEdit, add: props.onAdd, delete: props.onDelete })[action](item().id)}
-            />
-          )}
-        </List>
+        <If when={hasNativeUI} else={
+          <List
+            each={props.items}
+            keyExtractor={(item) => item.id}
+            estimatedItemSize={86}
+            class="flex-1"
+            contentStyle={{ paddingBottom: 96 }}
+            keyboardDismissMode="on-drag"
+            onLoadMore={props.onMore}
+            onRefresh={props.onRefresh}
+            refreshing={props.loading}
+            testID="history-list"
+            footer={() => (
+              <If when={props.hasMore}>
+                <View class="mx-5 mt-2">
+                  <Action label={props.loading ? "正在读取" : "加载更早的记录"} disabled={props.loading} onPress={props.onMore} />
+                </View>
+              </If>
+            )}
+          >
+            {(item) => (
+              <HistoryRow
+                item={item()}
+                revealed={revealed()}
+                onReveal={(value) => revealed.set(value)}
+                onOpen={() => props.onOpen(item().id)}
+                onAction={(action) => ({ edit: props.onEdit, add: props.onAdd, delete: props.onDelete })[action](item().id)}
+              />
+            )}
+          </List>
+        }>
+          <NativeHistoryList class="flex-1" items={props.items} hasMore={props.hasMore} loading={props.loading}
+            onRefresh={props.onRefresh} onMore={props.onMore}
+            onAction={({ action, id }) => ({
+              open: props.onOpen, edit: props.onEdit, add: props.onAdd, delete: props.onDelete,
+            })[action](id)} />
+        </If>
       </If>
     </>
   );

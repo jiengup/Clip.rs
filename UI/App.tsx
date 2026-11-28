@@ -1,9 +1,11 @@
-import { announce, batch, cleanup, effect, host, mount, safeAreaInsets, signal, Text, View, type JSX } from "nsh";
-import { AlertDialog } from "nsh/base";
+import { announce, batch, cleanup, createAnimatedValue, effect, host, mount, reduceMotion, safeAreaInsets, signal, Text, View, type JSX } from "nsh";
+import { AlertDialog, createNavStack, NavPage, NavStack } from "nsh/base";
 import {
   clipboard,
   CollectionIcon,
   errorStatus,
+  hasNativeUI,
+  NativeTabBar,
   type ClipDetail as Detail,
   type ClipSummary,
   type CopyFormat,
@@ -24,8 +26,19 @@ const tabs = [
 ] as const;
 
 type Tab = typeof tabs[number]["id"];
+type HistoryRoute = { screen: "list" | "detail" | "edit" };
+const nativeTabs = tabs.map(({ label, icon }) => ({ label, icon }));
 
 function FloatingTabs(props: { tab: Tab; onChange: (tab: Tab) => void }): JSX.Element {
+  if (hasNativeUI) {
+    return (
+      <View class="absolute bottom-0 left-0 right-0 h-[82px]" style={{ pointerEvents: "box-none" }}>
+        <NativeTabBar class="flex-1" tabs={nativeTabs}
+          index={tabs.findIndex(({ id }) => id === props.tab)}
+          onSelect={({ index }) => { const tab = tabs[index]; if (tab) props.onChange(tab.id); }} />
+      </View>
+    );
+  }
   return (
     <View class="absolute bottom-1 left-0 right-0 items-center" style={{ pointerEvents: "box-none" }}>
       <View role="tablist" class="h-[60px] flex-row items-center rounded-full p-1" style={glassStyle}>
@@ -54,15 +67,17 @@ function FloatingTabs(props: { tab: Tab; onChange: (tab: Tab) => void }): JSX.El
 
 function App() {
   const insets = safeAreaInsets();
-  const page = signal<Tab | "detail">("history");
+  const tab = signal<Tab>("history");
+  const historyNav = createNavStack<HistoryRoute>([{ screen: "list" }]);
+  const historyDetailVisible = () => tab() === "history" && historyNav.routes().length > 1;
   const items = signal<ClipSummary[]>([]);
   const filter = signal<Filter>("all");
   const query = signal("");
   const beforeID = signal<string>();
   const detail = signal<Detail>();
-  const editing = signal(false);
   const settings = signal<SettingsValues>();
   const status = signal<Status>();
+  const statusOpacity = createAnimatedValue(0);
   const loading = signal(true);
   const loadFailed = signal(false);
   const busy = signal(false);
@@ -71,13 +86,24 @@ function App() {
   let selectionRequest = 0;
   let latestVersion = -1;
   let statusTimer: ReturnType<typeof setTimeout> | undefined;
-  cleanup(() => clearTimeout(statusTimer));
+  let statusRevision = 0;
+  cleanup(() => {
+    ++statusRevision;
+    clearTimeout(statusTimer);
+  });
 
   function showStatus(value: Status) {
+    const revision = ++statusRevision;
     clearTimeout(statusTimer);
     status.set(value);
     announce(value.message);
-    statusTimer = setTimeout(() => status.set(undefined), 4_000);
+    if (reduceMotion()) statusOpacity.set(1);
+    else void statusOpacity.timing(1, { duration: 180, easing: "easeOut" });
+    statusTimer = setTimeout(async () => {
+      if (reduceMotion()) statusOpacity.set(0);
+      else await statusOpacity.timing(0, { duration: 220, easing: "easeIn" });
+      if (revision === statusRevision) status.set(undefined);
+    }, 4_000);
   }
 
   async function load(filterValue: Filter, search: string, cursor?: string) {
@@ -135,7 +161,7 @@ function App() {
 
   function back() {
     ++selectionRequest;
-    page.set("history");
+    historyNav.pop();
   }
 
   async function openDetail(id: string, edit = false) {
@@ -145,8 +171,7 @@ function App() {
       if (request !== selectionRequest) return;
       batch(() => {
         detail.set(item);
-        editing.set(edit);
-        page.set("detail");
+        historyNav.push({ screen: edit ? "edit" : "detail" });
       });
     } catch (error) {
       if (request === selectionRequest) showStatus(errorStatus(error));
@@ -169,11 +194,11 @@ function App() {
     return perform(async () => settings.set(await clipboard.readSettings()));
   }
 
-  function selectTab(tab: Tab) {
-    if (page() === tab) return;
+  function selectTab(next: Tab) {
+    if (tab() === next) return;
     ++selectionRequest;
-    page.set(tab);
-    if (tab === "settings") void loadSettings();
+    tab.set(next);
+    if (next === "settings") void loadSettings();
   }
 
   function copy(item: Detail, format?: CopyFormat) {
@@ -190,16 +215,21 @@ function App() {
     return perform(async () => {
       if (!await confirmDelete("删除这条历史？", "这条记录将从历史中移除。")) return;
       await clipboard.remove(id);
-      if (page() === "detail") back();
+      if (historyDetailVisible()) historyNav.popToRoot();
       void refresh();
       showStatus({ message: "历史记录已删除。", level: "info" });
     });
   }
 
   function edit(id: string, title: string, text?: string) {
+    const route = historyNav.routes().at(-1);
     return perform(async () => {
       await clipboard.edit(id, title, text);
-      back();
+      detail.update((item) => item?.id === id ? {
+        ...item, title: title || undefined,
+        ...(text === undefined ? {} : { text, preview: text }),
+      } : item);
+      if (route === historyNav.routes().at(-1)) back();
       void refresh();
       showStatus({ message: "修改已保存。", level: "info" });
     });
@@ -235,43 +265,52 @@ function App() {
       }}
     >
       <View class="relative flex-1">
-        <If when={page() === "history"}>
-          <History
-            items={items()}
-            filter={filter()}
-            query={query()}
-            loading={loading()}
-            failed={loadFailed()}
-            hasMore={beforeID() !== undefined}
-            onFilter={changeFilter}
-            onQuery={(value) => query.set(value)}
-            onOpen={(id) => void openDetail(id)}
-            onEdit={(id) => void openDetail(id, true)}
-            onAdd={(id) => void addToCollection(id)}
-            onDelete={(id) => void remove(id)}
-            onRefresh={() => void refresh()}
-            onMore={loadMore}
-          />
+        <If when={tab() === "history"}>
+          <NavStack state={historyNav} class="flex-1" testID="history-navigation">
+            {(route) => (
+              <NavPage headerVisible={false} class="flex-1 bg-background">
+                {route.screen === "list" ? (
+                  <History
+                    items={items()}
+                    filter={filter()}
+                    query={query()}
+                    loading={loading()}
+                    failed={loadFailed()}
+                    hasMore={beforeID() !== undefined}
+                    onFilter={changeFilter}
+                    onQuery={(value) => query.set(value)}
+                    onOpen={(id) => void openDetail(id)}
+                    onEdit={(id) => void openDetail(id, true)}
+                    onAdd={(id) => void addToCollection(id)}
+                    onDelete={(id) => void remove(id)}
+                    onRefresh={() => void refresh()}
+                    onMore={loadMore}
+                  />
+                ) : (
+                  <If when={detail()}>
+                    {(item) => (
+                      <ClipDetail
+                        item={item()}
+                        editing={route.screen === "edit"}
+                        busy={busy()}
+                        onBack={back}
+                        onEdit={() => historyNav.push({ screen: "edit" })}
+                        onSave={(title, text) => void edit(item().id, title, text)}
+                        onCopy={(format) => void copy(item(), format)}
+                        onAdd={() => void addToCollection(item().id)}
+                        onDelete={() => void remove(item().id)}
+                      />
+                    )}
+                  </If>
+                )}
+              </NavPage>
+            )}
+          </NavStack>
         </If>
-        <If when={page() === "detail" ? detail() : undefined}>
-          {(item) => (
-            <ClipDetail
-              item={item()}
-              editing={editing()}
-              busy={busy()}
-              onBack={back}
-              onEdit={() => editing.set(true)}
-              onSave={(title, text) => void edit(item().id, title, text)}
-              onCopy={(format) => void copy(item(), format)}
-              onAdd={() => void addToCollection(item().id)}
-              onDelete={() => void remove(item().id)}
-            />
-          )}
+        <If when={tab() === "snippets"}>
+          <Snippets onBack={() => selectTab("history")} onStatus={showStatus} />
         </If>
-        <If when={page() === "snippets"}>
-          <Snippets onBack={back} onStatus={showStatus} />
-        </If>
-        <If when={page() === "settings"}>
+        <If when={tab() === "settings"}>
           <Settings
             values={settings()}
             busy={busy()}
@@ -280,12 +319,14 @@ function App() {
             onStatus={showStatus}
           />
         </If>
-        <If when={page() !== "detail"}>
-          <FloatingTabs tab={page() as Tab} onChange={selectTab} />
+        <If when={!historyDetailVisible()}>
+          <FloatingTabs tab={tab()} onChange={selectTab} />
         </If>
         <If when={status()}>
           {(value) => (
-            <View class="absolute left-5 right-5" style={{ bottom: page() === "detail" ? 12 : 76, pointerEvents: "none" }}>
+            <View class="absolute left-5 right-5" style={{
+              bottom: historyDetailVisible() ? 12 : 88, pointerEvents: "none", opacity: statusOpacity,
+            }}>
               <StatusLine status={value()} />
             </View>
           )}

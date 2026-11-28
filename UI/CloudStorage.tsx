@@ -1,6 +1,8 @@
 import { cleanup, host, signal, Text, View, type JSX } from "nsh";
-import { AlertDialog, Switch } from "nsh/base";
+import { AlertDialog } from "nsh/base";
 import { clipboard, errorStatus, type CloudStatus, type Status } from "./bridge";
+
+import { SettingsSwitch } from "./components";
 
 export function CloudStorage(props: { onStatus?: (status: Status) => void }): JSX.Element {
   const status = signal<CloudStatus>();
@@ -48,14 +50,12 @@ export function CloudStorage(props: { onStatus?: (status: Status) => void }): JS
     <View class="gap-1 px-4 pb-3 pt-1">
       <View class="min-h-11 flex-row items-center justify-between gap-4">
         <Text class="flex-1 text-base font-medium text-card-foreground">使用 iCloud 存储</Text>
-        <Switch
-          accessibilityLabel="使用 iCloud 存储"
-          checked={status()?.enabled ?? false}
-          disabled={busy() || status() === undefined}
-          onChange={({ checked }) => void change(checked)}
-          trackClass="h-7 w-12 rounded-full bg-muted p-1 checked:bg-primary"
-          thumbClass="h-5 w-5 rounded-full bg-card checked:translate-x-5"
-        />
+        <If when={status()} else={<View class="h-8 w-[52px] shrink-0" />}>
+          {(value) => (
+            <SettingsSwitch label="使用 iCloud 存储" checked={value().enabled}
+              disabled={busy()} onChange={(checked) => void change(checked)} />
+          )}
+        </If>
       </View>
       <View class="flex-row items-center gap-2 pb-1">
         <View class={`h-2 w-2 shrink-0 rounded-full ${dot()}`} />

@@ -186,6 +186,7 @@ actor ClipboardStore {
         let epoch: Int64
         let source: String
         let automatic: Bool
+        let deduplicateLatest: Bool
         let items: [ClipImport]
     }
 
@@ -236,8 +237,8 @@ actor ClipboardStore {
         try request(["op": "collectionStorage"])
     }
 
-    func snippets(before: Int64? = nil, collection: Int64? = nil) throws -> SnippetPage {
-        var fields: [String: Any] = ["op": "snippets"]
+    func snippets(before: Int64? = nil, collection: Int64? = nil, query: String = "") throws -> SnippetPage {
+        var fields: [String: Any] = ["op": "snippets", "query": query]
         fields["before"] = before
         fields["collectionId"] = collection
         return try request(fields)
@@ -256,6 +257,10 @@ actor ClipboardStore {
 
     func deleteSnippet(_ id: Int64) throws -> SnippetChange {
         try request(["op": "deleteSnippet", "id": id])
+    }
+
+    func clearSnippets(_ group: [String: Any]) throws -> SnippetChange {
+        try request(["op": "clearSnippets", "group": group])
     }
 
     func collections() throws -> SnippetCollections {
@@ -280,9 +285,11 @@ actor ClipboardStore {
         return try self.request(request)
     }
 
-    func save(_ items: [ClipImport], batchID: UUID, epoch: Int64, source: ClipSource, automatic: Bool) throws -> ClipSave {
+    func save(
+        _ items: [ClipImport], batchID: UUID, epoch: Int64, source: ClipSource, automatic: Bool, deduplicateLatest: Bool
+    ) throws -> ClipSave {
         let request = SaveRequest(batchId: batchID.uuidString, epoch: epoch, source: source.rawValue,
-                                  automatic: automatic, items: items)
+                                  automatic: automatic, deduplicateLatest: deduplicateLatest, items: items)
         return try run(JSONEncoder().encode(request))
     }
 

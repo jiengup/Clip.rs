@@ -279,7 +279,7 @@ final class KeyboardViewController: UIInputViewController {
             save(attempt.providers, revision: attempt.revision, epoch: state.epoch)
         } catch {
             if (error as? ClipboardFailure)?.code == "pasteUnavailable" {
-                ClipboardPermissionEvidence.sharedDefaults?.set(false, forKey: ClipboardPermissionEvidence.pasteKey)
+                ClipboardPermissionEvidence.sharedDefaults?.removeObject(forKey: ClipboardPermissionEvidence.pasteKey)
             }
             showStatus("无法自动读取剪贴板。请在 Clip History 的系统设置中允许从其他 App 粘贴。")
         }

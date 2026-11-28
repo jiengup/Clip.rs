@@ -103,6 +103,51 @@ export const CollectionIcon = nativeComponent<{ icon: string; tint?: "label" | "
 );
 export { ClipboardImage, ClipboardPasteButton };
 
+export const hasNativeUI = host.params.nativeUI === true;
+
+export interface MenuChoice {
+  id: string;
+  label: string;
+  icon?: string;
+  selected?: boolean;
+}
+
+export const NativeMenuButton = nativeComponent<{
+  icon?: string;
+  label: string;
+  items?: MenuChoice[];
+  title?: string;
+  disabled?: boolean;
+}, { select: { id: string } }>("NativeMenuButton", {
+  props: ["icon", "label", "items", "title", "disabled"], events: ["select"],
+});
+
+export const NativeSegments = nativeComponent<
+  { labels: string[]; index: number }, { select: { index: number } }
+>("NativeSegments", { props: ["labels", "index"], events: ["select"] });
+
+export const NativeTabBar = nativeComponent<
+  { tabs: { label: string; icon: string }[]; index: number }, { select: { index: number } }
+>("NativeTabBar", { props: ["tabs", "index"], events: ["select"] });
+
+export const NativeSwitch = nativeComponent<
+  { checked: boolean; label: string; disabled: boolean }, { change: { checked: boolean } }
+>("NativeSwitch", { props: ["checked", "label", "disabled"], events: ["change"] });
+
+export const NativeSelectableText = nativeComponent<{ body: string }>(
+  "NativeSelectableText", { props: ["body"] },
+);
+
+export const NativeHistoryList = nativeComponent<{
+  items: ClipSummary[];
+  hasMore: boolean;
+  loading: boolean;
+}, {
+  action: { id: string; action: "open" | "edit" | "add" | "delete" };
+  more: Record<string, never>;
+  refresh: Record<string, never>;
+}>("NativeHistoryList", { props: ["items", "hasMore", "loading"], events: ["action", "more", "refresh"] });
+
 async function call<T extends object>(name: string, payload: object = {}): Promise<T> {
   const result = await host.call<T & { error?: { message: string } }>(name, payload);
   if (result.error) throw new Error(result.error.message);
@@ -124,12 +169,15 @@ export const clipboard = {
   clear: () => call("history.clear"),
   collections: () => call<{ items: SnippetCollection[] }>("collections.list"),
   collectionStorage: () => call<CollectionStorage>("collections.storage"),
+  collectionSymbols: () => call<{ names: string[] }>("collections.symbols"),
+  clearCollection: (group: string) => call("collections.clear", { group }),
   saveCollection: ({ id, name, icon }: SnippetCollection) =>
     call("collections.save", { ...(id ? { id } : {}), name, icon: icon?.trim() || "folder" }),
   deleteCollection: (id: string) => call("collections.delete", { id }),
-  snippets: (before?: string, collectionId?: string) =>
+  snippets: (before?: string, collectionId?: string, query?: string) =>
     call<{ items: SnippetSummary[]; next?: string }>("snippets.list", {
       ...(before ? { before } : {}), ...(collectionId ? { collectionId } : {}),
+      ...(query?.trim() ? { query: query.trim() } : {}),
     }),
   snippet: (id: string) => call<Snippet>("snippets.detail", { id }),
   copySnippet: (id: string) => call("snippets.copy", { id }),

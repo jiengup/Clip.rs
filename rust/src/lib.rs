@@ -137,6 +137,8 @@ enum Request {
         epoch: i64,
         source: Source,
         automatic: bool,
+        #[serde(default)]
+        deduplicate_latest: bool,
         items: Vec<ImportItem>,
     },
     Delete {
@@ -182,6 +184,7 @@ enum Request {
         collection_id: Option<i64>,
         before: Option<i64>,
         limit: Option<usize>,
+        query: Option<String>,
     },
     Snippet {
         id: i64,
@@ -203,6 +206,9 @@ enum Request {
     },
     DeleteSnippet {
         id: i64,
+    },
+    ClearSnippets {
+        group: history::snippets::ClearGroup,
     },
     Settings {
         keyboard_capture: Option<bool>,
@@ -226,6 +232,7 @@ impl Request {
                 | Self::Settings { .. }
                 | Self::SaveSnippet { .. }
                 | Self::DeleteSnippet { .. }
+                | Self::ClearSnippets { .. }
                 | Self::SaveCollection { .. }
                 | Self::DeleteCollection { .. }
         )
@@ -260,8 +267,16 @@ fn execute(path: &CStr, read_only: bool, request: Request) -> Result<Json> {
             epoch,
             source,
             automatic,
+            deduplicate_latest,
             items,
-        } => history.save(&batch_id, epoch, source, automatic, items),
+        } => history.save(
+            &batch_id,
+            epoch,
+            source,
+            automatic,
+            deduplicate_latest,
+            items,
+        ),
         Request::Delete { id } => Ok(json!(history.delete(id)?)),
         Request::EditClip { id, title, text } => history.edit_clip(id, &title, text),
         Request::AddClipToCollection { id, collection_id } => {
@@ -292,7 +307,13 @@ fn execute(path: &CStr, read_only: bool, request: Request) -> Result<Json> {
             before,
             limit,
             collection_id,
-        } => history.snippets(before, limit.unwrap_or(30), collection_id),
+            query,
+        } => history.snippets(
+            before,
+            limit.unwrap_or(30),
+            collection_id,
+            query.as_deref().unwrap_or(""),
+        ),
         Request::Snippet { id } => history.snippet(id),
         Request::SnippetImage {
             id,
@@ -309,6 +330,7 @@ fn execute(path: &CStr, read_only: bool, request: Request) -> Result<Json> {
             collection_id,
         } => history.save_snippet(id, &title, &text, collection_id),
         Request::DeleteSnippet { id } => history.delete_snippet(id),
+        Request::ClearSnippets { group } => history.clear_snippets(group),
         Request::Settings {
             keyboard_capture,
             app_capture,

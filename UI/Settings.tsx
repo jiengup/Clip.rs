@@ -1,7 +1,6 @@
 import { Scroll, Text, View, type JSX } from "nsh";
-import { Switch } from "nsh/base";
 import type { Settings as Values, Status } from "./bridge";
-import { Action } from "./components";
+import { Action, LargeTitle, SettingsCard, SettingsSwitch } from "./components";
 import { HistoryMaintenance } from "./HistoryMaintenance";
 import { Permissions } from "./Permissions";
 
@@ -18,15 +17,8 @@ function Toggle(props: {
         <Text class="text-base font-medium text-card-foreground">{props.title}</Text>
         <Text class="text-xs text-muted-foreground">{props.description}</Text>
       </View>
-      <Switch
-        accessibilityLabel={props.title}
-        checked={props.checked}
-        disabled={props.disabled}
-        onChange={({ checked }) => props.onChange(checked)}
-        hitSlop={9}
-        trackClass="h-7 w-12 rounded-full bg-muted p-1 checked:bg-primary"
-        thumbClass="h-5 w-5 rounded-full bg-card checked:translate-x-5"
-      />
+      <SettingsSwitch label={props.title} checked={props.checked} disabled={props.disabled}
+        onChange={props.onChange} />
     </View>
   );
 }
@@ -40,12 +32,10 @@ export function Settings(props: {
 }): JSX.Element {
   return (
     <Scroll class="flex-1">
-      <View class="gap-4 px-5 pb-[88px] pt-3">
-        <Text role="header" class="pb-1 text-3xl font-bold text-foreground">设置</Text>
+      <View class="gap-6 px-5 pb-[88px] pt-3">
+        <View class="min-h-12 flex-row items-center"><LargeTitle label="设置" /></View>
         <Permissions onStatus={props.onStatus} />
-        <HistoryMaintenance onStatus={props.onStatus} />
-        <View class="overflow-hidden rounded-2xl bg-card">
-          <Text role="header" class="px-4 pt-4 text-lg font-semibold text-card-foreground">自动收录</Text>
+        <SettingsCard title="自动收录">
           <If when={props.values} else={
             <View class="gap-2 px-4 py-3">
               <Text class="text-sm text-muted-foreground">正在读取自动收录设置</Text>
@@ -72,7 +62,8 @@ export function Settings(props: {
               </>
             )}
           </If>
-        </View>
+        </SettingsCard>
+        <HistoryMaintenance onStatus={props.onStatus} />
       </View>
     </Scroll>
   );

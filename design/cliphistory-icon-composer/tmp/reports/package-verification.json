@@ -181,7 +181,7 @@
       "tmp/work/ios-appearances.png",
       "tmp/work/default-review.png"
     ],
-    "notes": "Reviewed the softer default artwork at full size and 64 px. The white snippet lines and folded corner remain distinguishable. All five other Apple renders match the previously inspected PNGs byte for byte."
+    "notes": "Inspected all six Apple renders and the default at 64 px. The celadon palette and deeper Composer shadows keep the stacked clippings distinct. The dark appearance uses a separate green palette."
   },
   "apple_exports_validation": {
     "status": "valid",

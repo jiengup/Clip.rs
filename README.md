@@ -7,7 +7,7 @@ ClipHistory 是面向 iPhone 的本地剪贴板历史。复制后切到 ClipHist
 
 ## 构建
 
-需要 Apple 芯片 Mac、Xcode 16 或更新版本、Rust、Native Shell 0.4.0 及配套的 iOS XCFramework。Homebrew 安装的 NSH 可自动定位。使用其他安装方式时，设置 `NATIVE_SHELL_XCFRAMEWORK` 指向相同版本的框架。
+需要 Apple 芯片 Mac、支持 Icon Composer 的 Xcode 26 或更新版本、Rust、Native Shell 0.4.0 及配套的 iOS XCFramework。Homebrew 安装的 NSH 可自动定位。使用其他安装方式时，设置 `NATIVE_SHELL_XCFRAMEWORK` 指向相同版本的框架。
 
 ```sh
 rustup target add aarch64-apple-ios-sim aarch64-apple-ios

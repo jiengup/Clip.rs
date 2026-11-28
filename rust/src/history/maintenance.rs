@@ -11,7 +11,7 @@ CREATE TABLE IF NOT EXISTS history_retention (
     max_records INTEGER,
     max_days INTEGER
 );
-INSERT OR IGNORE INTO history_retention (id) VALUES (1);
+INSERT OR IGNORE INTO history_retention (id, max_records) VALUES (1, 500);
 CREATE INDEX IF NOT EXISTS clip_event_saved_at ON clip_event(saved_at);";
 
 #[derive(Clone, Copy, Deserialize, Serialize)]

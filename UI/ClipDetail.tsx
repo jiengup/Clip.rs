@@ -1,6 +1,6 @@
 import { Scroll, signal, Text, View, type JSX } from "nsh";
 import { Input } from "nsh/base";
-import { ClipboardImage, type ClipDetail as Detail, type CopyFormat } from "./bridge";
+import { ClipboardImage, hasNativeUI, NativeSelectableText, type ClipDetail as Detail, type CopyFormat } from "./bridge";
 import { Action, formatSavedAt, PageTitle } from "./components";
 
 export function ClipDetail(props: {
@@ -41,8 +41,12 @@ export function ClipDetail(props: {
           <If when={props.editing} else={
             <>
               <If when={!isImage()}>
-                <View selectable class="rounded-2xl bg-card p-4">
-                  <Text class="text-base text-card-foreground">{props.item.text}</Text>
+                <View class="rounded-2xl bg-card p-4">
+                  <If when={hasNativeUI} else={
+                    <View selectable><Text class="text-base text-card-foreground">{props.item.text}</Text></View>
+                  }>
+                    <NativeSelectableText class="w-full" body={props.item.text ?? ""} />
+                  </If>
                 </View>
               </If>
               <View class="flex-row flex-wrap gap-2">
