@@ -10,58 +10,88 @@ enum ClipboardTransfer {
     static let appImageLimit = 64 * 1_024 * 1_024
     private static let imageTypes: [UTType] = [.png, .jpeg, .heic, .heif]
 
+    static func imageType(in identifiers: [String]) -> String? {
+        identifiers.first { identifier in imageTypes.contains { $0.identifier == identifier } }
+    }
+
+    static func imageProvider(_ data: Data, type: String) -> NSItemProvider {
+        let provider = NSItemProvider()
+        provider.registerDataRepresentation(forTypeIdentifier: type, visibility: .all) { complete in
+            complete(data, nil)
+            return nil
+        }
+        return provider
+    }
+
     static func decode(
         _ provider: NSItemProvider, ordinal: Int, directory: URL, imageLimit: Int
     ) async throws -> ClipImport {
         let registered = provider.registeredTypeIdentifiers.compactMap { UTType($0) }
-        let imageType = registered.first { imageTypes.contains($0) }
-        if let imageType {
-            let image = directory.appendingPathComponent("\(ordinal).image")
+        var failure: Error?
+        for type in registered where imageTypes.contains(type) {
             do {
-                try await copyRepresentation(provider, type: imageType, to: image, limit: imageLimit)
-            } catch let failure as ClipboardFailure where failure.code == "tooLarge" {
-                throw failure
-            } catch {
-                let data = try await loadData(provider, type: imageType)
-                guard data.count <= imageLimit else { throw ClipboardFailure.tooLarge }
-                try data.write(to: image, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
-            }
-            return try prepareImage(image, ordinal: ordinal, directory: directory)
-        }
-        if provider.canLoadObject(ofClass: UIImage.self) {
-            let image = directory.appendingPathComponent("\(ordinal).image")
-            let data = try await loadImage(provider, limit: imageLimit)
-            try data.write(to: image, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
-            return try prepareImage(image, ordinal: ordinal, directory: directory)
-        }
-        if provider.canLoadObject(ofClass: NSString.self) {
-            let text = try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<String, Error>) in
-                _ = provider.loadObject(ofClass: NSString.self) { object, error in
-                    if let value = object as? String {
-                        continuation.resume(returning: value)
-                    } else {
-                        continuation.resume(throwing: error ?? ClipboardFailure.unsupported)
-                    }
+                let image = directory.appendingPathComponent("\(ordinal).image")
+                do {
+                    try await copyRepresentation(provider, type: type, to: image, limit: imageLimit)
+                } catch let size as ClipboardFailure where size.code == "tooLarge" {
+                    throw size
+                } catch {
+                    let data = try await loadData(provider, type: type)
+                    guard data.count <= imageLimit else { throw ClipboardFailure.tooLarge }
+                    try data.write(to: image, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
                 }
+                return try prepareImage(image, ordinal: ordinal, directory: directory)
+            } catch {
+                failure = error
+                try? FileManager.default.removeItem(at: directory.appendingPathComponent("\(ordinal).image"))
             }
-            return ClipImport(ordinal: ordinal, text: text)
         }
-        for (type, encoding) in [(UTType.utf8PlainText, String.Encoding.utf8), (.utf16PlainText, .utf16)] {
-            if registered.contains(type), let data = try? await loadData(provider, type: type),
-               let text = String(data: data, encoding: encoding) {
+        if failure == nil, provider.canLoadObject(ofClass: UIImage.self) {
+            do {
+                let image = directory.appendingPathComponent("\(ordinal).image")
+                let data = try await loadImage(provider, limit: imageLimit)
+                try data.write(to: image, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+                return try prepareImage(image, ordinal: ordinal, directory: directory)
+            } catch {
+                failure = error
+            }
+        }
+        for type in registered where type.conforms(to: .plainText) || type == .text {
+            if let data = try? await loadData(provider, type: type),
+               let text = String(data: data, encoding: type == .utf16PlainText ? .utf16 : .utf8) {
                 return ClipImport(ordinal: ordinal, text: text)
             }
         }
-        if provider.canLoadObject(ofClass: NSURL.self) {
-            let url = try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<URL, Error>) in
-                _ = provider.loadObject(ofClass: URL.self) { url, error in
-                    if let url { continuation.resume(returning: url) }
-                    else { continuation.resume(throwing: error ?? ClipboardFailure.unsupported) }
+        if provider.canLoadObject(ofClass: NSString.self) {
+            do {
+                let text = try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<String, Error>) in
+                    _ = provider.loadObject(ofClass: NSString.self) { object, error in
+                        if let value = object as? String {
+                            continuation.resume(returning: value)
+                        } else {
+                            continuation.resume(throwing: error ?? ClipboardFailure.unsupported)
+                        }
+                    }
                 }
+                return ClipImport(ordinal: ordinal, text: text)
+            } catch {
+                failure = failure ?? error
             }
-            return ClipImport(ordinal: ordinal, text: url.absoluteString)
         }
-        throw ClipboardFailure.unsupported
+        if provider.canLoadObject(ofClass: NSURL.self) {
+            do {
+                let url = try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<URL, Error>) in
+                    _ = provider.loadObject(ofClass: URL.self) { url, error in
+                        if let url { continuation.resume(returning: url) }
+                        else { continuation.resume(throwing: error ?? ClipboardFailure.unsupported) }
+                    }
+                }
+                return ClipImport(ordinal: ordinal, text: url.absoluteString)
+            } catch {
+                failure = failure ?? error
+            }
+        }
+        throw failure ?? ClipboardFailure.unsupported
     }
 
     static func temporaryDirectory() throws -> URL {
@@ -75,20 +105,20 @@ enum ClipboardTransfer {
     }
 
     static func imageData(
-        _ id: Int64, store: ClipboardStore, thumbnail: Bool = false, maxBytes: Int? = nil
+        _ id: Int64, store: ClipboardStore, thumbnail: Bool = false, snippet: Bool = false, maxBytes: Int? = nil
     ) async throws -> (Data, ClipImage) {
         let directory = try temporaryDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
         let url = directory.appendingPathComponent("image")
-        let image = try await store.image(id, into: url, thumbnail: thumbnail, maxBytes: maxBytes)
+        let image = try await store.image(id, into: url, thumbnail: thumbnail, snippet: snippet, maxBytes: maxBytes)
         return (try Data(contentsOf: url), image)
     }
 
-    static func preview(_ id: Int64, store: ClipboardStore, thumbnail: Bool) async throws -> CGImage {
+    static func preview(_ id: Int64, store: ClipboardStore, thumbnail: Bool, snippet: Bool = false) async throws -> CGImage {
         let directory = try temporaryDirectory()
         defer { try? FileManager.default.removeItem(at: directory) }
         let url = directory.appendingPathComponent("image")
-        _ = try await store.image(id, into: url, thumbnail: thumbnail)
+        _ = try await store.image(id, into: url, thumbnail: thumbnail, snippet: snippet)
         guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
               let preview = downsample(source, maximumSize: thumbnail ? 256 : 1_600)
         else { throw ClipboardFailure.unsupported }
@@ -96,21 +126,48 @@ enum ClipboardTransfer {
     }
 
     @MainActor
-    static func copy(_ clip: Clip, store: ClipboardStore, png: Bool = false, maxBytes: Int? = nil) async throws {
-        var item: [String: Any]
+    @discardableResult
+    static func copy(_ clip: Clip, store: ClipboardStore, png: Bool = false, maxBytes: Int? = nil) async throws -> NSItemProvider {
         if let text = clip.text {
-            item = [UTType.utf8PlainText.identifier: text]
-        } else if png {
+            return publishText(text)
+        }
+        if png {
             let directory = try temporaryDirectory()
             defer { try? FileManager.default.removeItem(at: directory) }
             let url = directory.appendingPathComponent("image")
             _ = try await store.image(clip.id, into: url, thumbnail: false, maxBytes: maxBytes)
-            item = [UTType.png.identifier: try await encodePNG(url)]
-        } else {
-            let (data, image) = try await imageData(clip.id, store: store, maxBytes: maxBytes)
-            item = [image.uti: data]
+            return publishImage(try await encodePNG(url), type: UTType.png.identifier)
         }
-        // Keep this marker in the same item so other apps can still choose the standard representation.
+        let (data, image) = try await imageData(clip.id, store: store, maxBytes: maxBytes)
+        return publishImage(data, type: image.uti)
+    }
+
+    @MainActor
+    @discardableResult
+    static func copy(_ snippet: Snippet, store: ClipboardStore, maxBytes: Int? = nil) async throws -> NSItemProvider {
+        if snippet.kind == "image" {
+            let (data, image) = try await imageData(snippet.id, store: store, snippet: true, maxBytes: maxBytes)
+            return publishImage(data, type: image.uti)
+        }
+        return publishText(snippet.text)
+    }
+
+    @MainActor
+    private static func publishText(_ text: String) -> NSItemProvider {
+        copyToPasteboard([UTType.utf8PlainText.identifier: text])
+        return NSItemProvider(object: text as NSString)
+    }
+
+    @MainActor
+    private static func publishImage(_ data: Data, type: String) -> NSItemProvider {
+        copyToPasteboard([type: data])
+        return imageProvider(data, type: type)
+    }
+
+    @MainActor
+    private static func copyToPasteboard(_ representations: [String: Any]) {
+        var item = representations
+        // The marker prevents an automatic re-import while preserving the standard representation.
         item[localExportType] = Data([1])
         UIPasteboard.general.setItems([item], options: [.localOnly: true])
     }
@@ -207,14 +264,23 @@ final class PasteReceiver: UIView {
     private let control: UIPasteControl
     private let onPaste: ([NSItemProvider]) -> Void
 
-    init(onPaste: @escaping ([NSItemProvider]) -> Void) {
+    init(compact: Bool = false, round: Bool = false, onPaste: @escaping ([NSItemProvider]) -> Void) {
         let configuration = UIPasteControl.Configuration()
-        configuration.displayMode = .iconAndLabel
+        configuration.displayMode = compact ? .iconOnly : .iconAndLabel
+        if compact {
+            configuration.baseBackgroundColor = .tertiarySystemFill
+            configuration.baseForegroundColor = .label
+        }
+        if round {
+            configuration.cornerStyle = .capsule
+            configuration.baseBackgroundColor = .secondarySystemGroupedBackground
+        }
         control = UIPasteControl(configuration: configuration)
         self.onPaste = onPaste
         super.init(frame: .zero)
         pasteConfiguration = UIPasteConfiguration(acceptableTypeIdentifiers: ClipboardTransfer.readableTypes.map(\.identifier))
         control.target = self
+        control.accessibilityLabel = "粘贴并收录"
         control.translatesAutoresizingMaskIntoConstraints = false
         addSubview(control)
         NSLayoutConstraint.activate([

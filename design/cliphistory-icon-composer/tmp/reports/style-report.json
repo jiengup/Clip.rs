@@ -1,0 +1,344 @@
+{
+  "mode": "icon-spec-authoring",
+  "layout": "delivery",
+  "spec": "/Users/bytedance/Documents/ChatGPT/ClipHistory/design/cliphistory-icon-composer/tmp/work/spec.json",
+  "work_spec": "tmp/work/spec.json",
+  "name": "AppIcon",
+  "canvas": 1024,
+  "target_platforms": [
+    "iOS"
+  ],
+  "deliverable_type": "icon-composer-package",
+  "source_reference": "",
+  "brief": "An original ClipHistory app icon. A folded muted mauve text clipping sits in front of a rotated lavender clipping on porcelain. The supplied Dock screenshot guides style only: simple frontal silhouettes and restrained color on a light background.",
+  "renderer": "@resvg/resvg-js",
+  "generated_files": [
+    "cliphistory-icon-composer.preview.svg",
+    "cliphistory-icon-composer.preview.png",
+    "cliphistory-icon-composer.svg",
+    "cliphistory-icon-composer.png",
+    "layers/01-background.svg",
+    "layers/02-archived-clipping.svg",
+    "layers/03-current-clipping.svg",
+    "layers/04-folded-corner.svg",
+    "layers/05-snippet-lines.svg",
+    "AppIcon.icon/icon.json",
+    "AppIcon.icon/Assets/01-archived-clipping.svg",
+    "AppIcon.icon/Assets/02-current-clipping.svg",
+    "AppIcon.icon/Assets/03-folded-corner.svg",
+    "AppIcon.icon/Assets/04-snippet-lines.svg",
+    "apple/iOS/Default.png",
+    "apple/iOS/Dark.png",
+    "apple/iOS/TintedLight.png",
+    "apple/iOS/TintedDark.png",
+    "apple/iOS/ClearLight.png",
+    "apple/iOS/ClearDark.png",
+    "tmp/README.md",
+    "tmp/reports/style-report.json",
+    "tmp/reports/package-verification.json",
+    "tmp/reports/reference-diff.png",
+    "tmp/reports/reference-overlay.png",
+    "tmp/reports/reference-side-by-side.png",
+    "tmp/reports/visual-review.json"
+  ],
+  "generated_directories": [
+    "AppIcon.icon/Assets",
+    "apple/iOS",
+    "tmp/reports",
+    "layers",
+    "AppIcon.icon",
+    "apple",
+    "tmp"
+  ],
+  "preview_svg": "cliphistory-icon-composer.preview.svg",
+  "preview_png": "cliphistory-icon-composer.preview.png",
+  "app_svg": "cliphistory-icon-composer.svg",
+  "app_png": "cliphistory-icon-composer.png",
+  "layers": [
+    "layers/01-background.svg",
+    "layers/02-archived-clipping.svg",
+    "layers/03-current-clipping.svg",
+    "layers/04-folded-corner.svg",
+    "layers/05-snippet-lines.svg"
+  ],
+  "apple_adapter": {
+    "bundle": "AppIcon.icon",
+    "exports": {
+      "status": "generated",
+      "tool": "/Applications/Xcode.app/Contents/Applications/Icon Composer.app/Contents/Executables/ictool",
+      "scale": 1,
+      "platforms": [
+        "iOS"
+      ],
+      "profiles": [
+        {
+          "platform": "iOS",
+          "width": 1024,
+          "height": 1024,
+          "renditions": [
+            "Default",
+            "Dark",
+            "TintedLight",
+            "TintedDark",
+            "ClearLight",
+            "ClearDark"
+          ]
+        }
+      ],
+      "files": [
+        "apple/iOS/Default.png",
+        "apple/iOS/Dark.png",
+        "apple/iOS/TintedLight.png",
+        "apple/iOS/TintedDark.png",
+        "apple/iOS/ClearLight.png",
+        "apple/iOS/ClearDark.png"
+      ]
+    }
+  },
+  "icon_composer_bundle": "AppIcon.icon",
+  "apple_exports": {
+    "status": "generated",
+    "tool": "/Applications/Xcode.app/Contents/Applications/Icon Composer.app/Contents/Executables/ictool",
+    "scale": 1,
+    "platforms": [
+      "iOS"
+    ],
+    "profiles": [
+      {
+        "platform": "iOS",
+        "width": 1024,
+        "height": 1024,
+        "renditions": [
+          "Default",
+          "Dark",
+          "TintedLight",
+          "TintedDark",
+          "ClearLight",
+          "ClearDark"
+        ]
+      }
+    ],
+    "files": [
+      "apple/iOS/Default.png",
+      "apple/iOS/Dark.png",
+      "apple/iOS/TintedLight.png",
+      "apple/iOS/TintedDark.png",
+      "apple/iOS/ClearLight.png",
+      "apple/iOS/ClearDark.png"
+    ]
+  },
+  "icon_composer_asset_format": "svg",
+  "icon_composer_assets": [
+    "AppIcon.icon/Assets/01-archived-clipping.svg",
+    "AppIcon.icon/Assets/02-current-clipping.svg",
+    "AppIcon.icon/Assets/03-folded-corner.svg",
+    "AppIcon.icon/Assets/04-snippet-lines.svg"
+  ],
+  "icon_composer_group_settings": {
+    "blend-mode": "normal",
+    "hidden": false,
+    "layers": [
+      {
+        "image-name": "04-snippet-lines.svg",
+        "name": "snippet lines",
+        "position": {
+          "scale": 1,
+          "translation-in-points": [
+            0,
+            0
+          ]
+        },
+        "fill-specializations": [
+          {
+            "appearance": "dark",
+            "value": {
+              "solid": "extended-srgb:1.00000,1.00000,1.00000,1.00000"
+            }
+          },
+          {
+            "appearance": "tinted",
+            "value": {
+              "solid": "extended-srgb:0.93725,0.93725,0.93725,1.00000"
+            }
+          }
+        ],
+        "glass": false
+      },
+      {
+        "image-name": "03-folded-corner.svg",
+        "name": "folded corner",
+        "position": {
+          "scale": 1,
+          "translation-in-points": [
+            0,
+            0
+          ]
+        },
+        "fill-specializations": [
+          {
+            "appearance": "dark",
+            "value": {
+              "solid": "extended-srgb:0.78824,0.72941,1.00000,1.00000"
+            }
+          },
+          {
+            "appearance": "tinted",
+            "value": {
+              "solid": "extended-srgb:0.72549,0.72549,0.72549,1.00000"
+            }
+          }
+        ],
+        "glass": false
+      },
+      {
+        "image-name": "02-current-clipping.svg",
+        "name": "current clipping",
+        "position": {
+          "scale": 1,
+          "translation-in-points": [
+            0,
+            0
+          ]
+        },
+        "fill-specializations": [
+          {
+            "appearance": "dark",
+            "value": {
+              "solid": "extended-srgb:0.39608,0.31765,0.88235,1.00000"
+            }
+          },
+          {
+            "appearance": "tinted",
+            "value": {
+              "solid": "extended-srgb:0.26667,0.26667,0.26667,1.00000"
+            }
+          }
+        ],
+        "glass": true
+      },
+      {
+        "image-name": "01-archived-clipping.svg",
+        "name": "archived clipping",
+        "position": {
+          "scale": 1,
+          "translation-in-points": [
+            0,
+            0
+          ]
+        },
+        "fill-specializations": [
+          {
+            "appearance": "dark",
+            "value": {
+              "solid": "extended-srgb:0.44314,0.38039,0.80784,1.00000"
+            }
+          },
+          {
+            "appearance": "tinted",
+            "value": {
+              "solid": "extended-srgb:0.58431,0.58431,0.58431,1.00000"
+            }
+          }
+        ],
+        "glass": true
+      }
+    ],
+    "lighting": "individual",
+    "name": "appicon",
+    "position": {
+      "scale": 1,
+      "translation-in-points": [
+        0,
+        0
+      ]
+    },
+    "shadow": {
+      "kind": "neutral",
+      "opacity": 0.38
+    }
+  },
+  "icon_composer_json_layer_order": "front-to-back",
+  "icon_composer_json_assets": [
+    "AppIcon.icon/Assets/04-snippet-lines.svg",
+    "AppIcon.icon/Assets/03-folded-corner.svg",
+    "AppIcon.icon/Assets/02-current-clipping.svg",
+    "AppIcon.icon/Assets/01-archived-clipping.svg"
+  ],
+  "preview_background_layers": [
+    {
+      "layer": "background",
+      "source_layer": "layers/01-background.svg",
+      "role": "preview-only-simple-fill"
+    }
+  ],
+  "icon_composer_layer_decisions": [
+    {
+      "layer": "archived clipping",
+      "asset": "AppIcon.icon/Assets/01-archived-clipping.svg",
+      "source_layer": "layers/02-archived-clipping.svg",
+      "format": "svg",
+      "reason": "simple editable vector layer",
+      "editability": "imported as editable vector",
+      "text_handling": "not text"
+    },
+    {
+      "layer": "current clipping",
+      "asset": "AppIcon.icon/Assets/02-current-clipping.svg",
+      "source_layer": "layers/03-current-clipping.svg",
+      "format": "svg",
+      "reason": "simple editable vector layer",
+      "editability": "imported as editable vector",
+      "text_handling": "not text"
+    },
+    {
+      "layer": "folded corner",
+      "asset": "AppIcon.icon/Assets/03-folded-corner.svg",
+      "source_layer": "layers/04-folded-corner.svg",
+      "format": "svg",
+      "reason": "simple editable vector layer",
+      "editability": "imported as editable vector",
+      "text_handling": "not text"
+    },
+    {
+      "layer": "snippet lines",
+      "asset": "AppIcon.icon/Assets/04-snippet-lines.svg",
+      "source_layer": "layers/05-snippet-lines.svg",
+      "format": "svg",
+      "reason": "simple editable vector layer",
+      "editability": "imported as editable vector",
+      "text_handling": "not text"
+    }
+  ],
+  "background_mode": "spec",
+  "icon_composer_fill": {
+    "linear-gradient": [
+      "extended-srgb:1.00000,1.00000,1.00000,1.00000",
+      "extended-srgb:0.92157,0.91373,0.95294,1.00000"
+    ],
+    "orientation": {
+      "start": {
+        "x": 0.5,
+        "y": 1
+      },
+      "stop": {
+        "x": 0.5,
+        "y": 0
+      }
+    }
+  },
+  "semantic_review": {
+    "status": "exact-enough",
+    "identity_risk": "low",
+    "basis": "Original clipboard-history artwork. The Dock screenshot informed composition and restraint only.",
+    "route": "semantic-svg",
+    "notes": "Use separate, flat vectors for the back clipping, front clipping, folded corner and snippet lines. Apple applies the material and appearance changes."
+  },
+  "warnings": [],
+  "claims": [
+    "spec-driven reusable cross-platform icon source package",
+    "semantic source layers retained",
+    "rounded preview PNG rendered by @resvg/resvg-js",
+    "unrounded app/source canvas outputs retained separately from preview masking",
+    "Icon Composer SVG imports contain no text, image, filter, clipPath, mask, foreignObject, script, external href, or full-canvas rounded mask elements"
+  ]
+}

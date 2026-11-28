@@ -122,9 +122,15 @@ impl Staged {
                     "INSERT INTO clip_image (payload_id, original_blob, thumbnail_blob) VALUES (?1, ?2, ?3)",
                     &[Value::Integer(id), Value::ZeroBlob(self.size), thumbnail_size.map_or(Value::Null, Value::ZeroBlob)],
                 )?;
-                write_blob(&mut db.image_blob(c"original_blob", id, true)?, data)?;
+                write_blob(
+                    &mut db.blob(c"clip_image", c"original_blob", id, true)?,
+                    data,
+                )?;
                 if let Some(thumbnail) = thumbnail {
-                    write_blob(&mut db.image_blob(c"thumbnail_blob", id, true)?, thumbnail)?;
+                    write_blob(
+                        &mut db.blob(c"clip_image", c"thumbnail_blob", id, true)?,
+                        thumbnail,
+                    )?;
                 }
                 Ok(id)
             }

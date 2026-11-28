@@ -184,13 +184,13 @@ impl Database {
         unsafe { sqlite3_last_insert_rowid(self.raw()) }
     }
 
-    pub fn image_blob(&self, column: &CStr, row: i64, writable: bool) -> Result<Blob<'_>> {
+    pub fn blob(&self, table: &CStr, column: &CStr, row: i64, writable: bool) -> Result<Blob<'_>> {
         let mut blob = ptr::null_mut();
         self.check(unsafe {
             sqlite3_blob_open(
                 self.raw(),
                 c"main".as_ptr(),
-                c"clip_image".as_ptr(),
+                table.as_ptr(),
                 column.as_ptr(),
                 row,
                 writable.into(),

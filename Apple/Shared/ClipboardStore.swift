@@ -11,6 +11,11 @@ struct ClipboardFailure: Codable, LocalizedError, Sendable {
         switch code {
         case "notReady", "storage": description = Self.storage.message
         case "unsupported": description = Self.unsupported.message
+        case "invalidRetention": description = "条数和天数必须是正整数。"
+        case "emptyCollection": description = "请输入集合名称。"
+        case "duplicateCollection": description = "这个集合名称已存在。"
+        case "emptySnippet": description = "请输入正文。"
+        case "emptyClip": description = "请输入要保存的文字。"
         case "notFound": description = "该条目已被删除。"
         case "tooLarge": description = Self.tooLarge.message
         case "insufficientSpace": description = "设备存储空间不足，请清理后再试。"
@@ -28,6 +33,27 @@ struct ClipboardFailure: Codable, LocalizedError, Sendable {
     static let tooLarge = Self(code: "tooLarge", message: "图片过大，无法在此处处理。")
 }
 
+struct HistoryRetention: Decodable, Sendable {
+    let maxRecords: Int64?
+    let maxDays: Int64?
+}
+
+struct HistoryUsage: Decodable, Sendable {
+    let scope: String
+    let count: Int64
+    let bytes: Int64
+}
+
+struct HistoryManagement: Decodable, Sendable {
+    let retention: HistoryRetention
+    let stats: [HistoryUsage]
+}
+
+struct CloudArchiveState: Decodable, Sendable {
+    let device: String
+    let generation: Int64
+}
+
 struct ClipboardState: Decodable, Sendable {
     let version: Int64
     let epoch: Int64
@@ -41,6 +67,7 @@ struct Clip: Decodable, Sendable {
     let savedAt: Double
     let sizeBytes: Int
     let preview: String
+    let title: String?
     let width: Int?
     let height: Int?
     let text: String?
@@ -54,6 +81,54 @@ struct ClipPage: Decodable, Sendable {
 
 struct ClipSave: Decodable, Sendable {
     let saved: Int
+    let version: Int64
+}
+
+struct SnippetSummary: Decodable, Sendable {
+    let id: Int64
+    let title: String
+    let preview: String
+    let kind: String
+}
+
+struct CollectionStorage: Decodable, Sendable {
+    struct Usage: Decodable, Sendable {
+        let id: Int64?
+        let name: String
+        let count: Int64
+        let bytes: Int64
+    }
+
+    let count: Int64
+    let bytes: Int64
+    let collections: [Usage]
+}
+
+struct SnippetCollection: Decodable, Sendable {
+    let id: Int64
+    let name: String
+    let icon: String
+}
+
+struct SnippetCollections: Decodable, Sendable {
+    let items: [SnippetCollection]
+}
+
+struct Snippet: Decodable, Sendable {
+    let id: Int64
+    let title: String
+    let text: String
+    let collectionId: Int64?
+    let kind: String
+}
+
+struct SnippetPage: Decodable, Sendable {
+    let items: [SnippetSummary]
+    let nextCursor: Int64?
+    let version: Int64
+}
+
+struct SnippetChange: Decodable, Sendable {
     let version: Int64
 }
 
@@ -120,6 +195,18 @@ actor ClipboardStore {
         self.readOnly = readOnly
     }
 
+    func cloudState() throws -> CloudArchiveState {
+        try request(["op": "cloudState"])
+    }
+
+    func exportCloud(_ url: URL) throws -> CloudArchiveState {
+        try request(["op": "cloudExport", "path": url.path])
+    }
+
+    func mergeCloud(_ url: URL) throws -> SnippetChange {
+        try request(["op": "cloudMerge", "path": url.path])
+    }
+
     func state() throws -> ClipboardState {
         try request(["op": "state"])
     }
@@ -135,8 +222,60 @@ actor ClipboardStore {
         try request(["op": "detail", "id": id])
     }
 
-    func image(_ id: Int64, into url: URL, thumbnail: Bool, maxBytes: Int? = nil) throws -> ClipImage {
-        var request: [String: Any] = ["op": thumbnail ? "thumbnail" : "exportImage", "id": id, "path": url.path]
+    func editClip(_ id: Int64, title: String, text: String?) throws -> SnippetChange {
+        var fields: [String: Any] = ["op": "editClip", "id": id, "title": title]
+        fields["text"] = text
+        return try request(fields)
+    }
+
+    func addClip(_ id: Int64, to collection: Int64) throws -> SnippetChange {
+        try request(["op": "addClipToCollection", "id": id, "collectionId": collection])
+    }
+
+    func collectionStorage() throws -> CollectionStorage {
+        try request(["op": "collectionStorage"])
+    }
+
+    func snippets(before: Int64? = nil, collection: Int64? = nil) throws -> SnippetPage {
+        var fields: [String: Any] = ["op": "snippets"]
+        fields["before"] = before
+        fields["collectionId"] = collection
+        return try request(fields)
+    }
+
+    func snippet(_ id: Int64) throws -> Snippet {
+        try request(["op": "snippet", "id": id])
+    }
+
+    func saveSnippet(id: Int64?, title: String, text: String, collection: Int64?) throws -> SnippetChange {
+        var fields: [String: Any] = ["op": "saveSnippet", "title": title, "text": text]
+        fields["id"] = id
+        fields["collectionId"] = collection
+        return try request(fields)
+    }
+
+    func deleteSnippet(_ id: Int64) throws -> SnippetChange {
+        try request(["op": "deleteSnippet", "id": id])
+    }
+
+    func collections() throws -> SnippetCollections {
+        try request(["op": "collections"])
+    }
+
+    func saveCollection(id: Int64?, name: String, icon: String?) throws -> SnippetChange {
+        var fields: [String: Any] = ["op": "saveCollection", "name": name]
+        fields["id"] = id
+        fields["icon"] = icon
+        return try request(fields)
+    }
+
+    func deleteCollection(_ id: Int64) throws -> SnippetChange {
+        try request(["op": "deleteCollection", "id": id])
+    }
+
+    func image(_ id: Int64, into url: URL, thumbnail: Bool, snippet: Bool = false, maxBytes: Int? = nil) throws -> ClipImage {
+        let operation = snippet ? (thumbnail ? "snippetThumbnail" : "snippetImage") : (thumbnail ? "thumbnail" : "exportImage")
+        var request: [String: Any] = ["op": operation, "id": id, "path": url.path]
         request["maxBytes"] = maxBytes
         return try self.request(request)
     }
@@ -153,6 +292,32 @@ actor ClipboardStore {
 
     func clear() throws -> ClipboardState {
         try request(["op": "clear"])
+    }
+
+    func historyManagement() throws -> (HistoryManagement, Int) {
+        let management: HistoryManagement = try request(["op": "historyManagement"])
+        let path = try databasePath()
+        let allocatedBytes = ["", "-wal", "-shm"].reduce(0) { total, suffix in
+            let url = URL(fileURLWithPath: path + suffix)
+            let resource = try? url.resourceValues(forKeys: [.fileAllocatedSizeKey])
+            return total + (resource?.fileAllocatedSize ?? 0)
+        }
+        return (management, allocatedBytes)
+    }
+
+    func setRetention(maxRecords: Int64?, maxDays: Int64?) throws -> ClipboardState {
+        var fields: [String: Any] = ["op": "setRetention"]
+        fields["maxRecords"] = maxRecords
+        fields["maxDays"] = maxDays
+        return try request(fields)
+    }
+
+    func maintainHistory() throws -> ClipboardState {
+        try request(["op": "maintainHistory"])
+    }
+
+    func cleanHistory(_ scope: String) throws -> ClipboardState {
+        try request(["op": "cleanHistory", "scope": scope])
     }
 
     func settings(keyboard: Bool?, app: Bool?) throws -> ClipboardState {
@@ -197,5 +362,15 @@ actor ClipboardStore {
             try directory.setResourceValues(attributes)
         }
         return directory.appendingPathComponent("history.sqlite").path
+    }
+}
+
+enum ClipboardPermissionEvidence {
+    static let pasteKey = "clipboard.lastObservedAutomaticPaste"
+    static let keyboardKey = "clipboard.lastObservedKeyboardFullAccess"
+
+    static var sharedDefaults: UserDefaults? {
+        guard let group = Bundle.main.object(forInfoDictionaryKey: "ClipHistoryAppGroup") as? String else { return nil }
+        return UserDefaults(suiteName: group)
     }
 }

@@ -26,4 +26,12 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     func sceneDidBecomeActive(_ scene: UIScene) {
         (window?.rootViewController as? ClipboardHostViewController)?.becameActive()
     }
+
+    func sceneWillResignActive(_ scene: UIScene) {
+        (window?.rootViewController as? ClipboardHostViewController)?.becameInactive()
+    }
+
+    func sceneDidEnterBackground(_ scene: UIScene) {
+        (window?.rootViewController as? ClipboardHostViewController)?.enteredBackground()
+    }
 }

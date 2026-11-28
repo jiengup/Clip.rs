@@ -17,7 +17,7 @@
 	<key>ClipHistoryAppGroup</key>
 	<string>$(CLIP_HISTORY_APP_GROUP)</string>
 	<key>CFBundleDisplayName</key>
-	<string>ClipHistory</string>
+	<string>Clip History</string>
 	<key>CFBundlePackageType</key>
 	<string>XPC!</string>
 	<key>ClipHistoryKeyboardImageExport</key>
@@ -30,6 +30,7 @@
 			<true/>
 			<key>PrefersRightToLeft</key>
 			<false/>
+			<!-- iOS uses this value for dictation even in clipboard-only layouts. -->
 			<key>PrimaryLanguage</key>
 			<string>en-US</string>
 			<key>RequestsOpenAccess</key>

@@ -12,7 +12,7 @@ final class SaveActionViewController: UIViewController {
         super.viewDidLoad()
         view.backgroundColor = .systemBackground
 
-        descriptionLabel.text = "正在保存到 ClipHistory…"
+        descriptionLabel.text = "正在保存到 Clip History…"
         descriptionLabel.font = .preferredFont(forTextStyle: .body)
         descriptionLabel.adjustsFontForContentSizeCategory = true
         descriptionLabel.textAlignment = .center
@@ -45,7 +45,10 @@ final class SaveActionViewController: UIViewController {
         started = true
         let providers = (extensionContext?.inputItems ?? [])
             .compactMap { $0 as? NSExtensionItem }
-            .flatMap { $0.attachments ?? [] }
+            .flatMap { item -> [NSItemProvider] in
+                if let attachments = item.attachments, !attachments.isEmpty { return attachments }
+                return item.attributedContentText.map { [NSItemProvider(object: $0.string as NSString)] } ?? []
+            }
         guard !providers.isEmpty else {
             descriptionLabel.text = ClipboardFailure.unsupported.message
             done.isHidden = false
@@ -57,7 +60,7 @@ final class SaveActionViewController: UIViewController {
 
     @objc private func save() {
         guard let batch else { return }
-        descriptionLabel.text = "正在保存到 ClipHistory…"
+        descriptionLabel.text = "正在保存到 Clip History…"
         done.isHidden = true
         retry.isHidden = true
         activity.startAnimating()

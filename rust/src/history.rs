@@ -8,9 +8,12 @@ use std::ffi::CStr;
 use std::fs::File;
 use std::io::Write;
 use std::path::Path;
-use std::time::{SystemTime, UNIX_EPOCH};
 
-const SCHEMA_VERSION: i64 = 1;
+mod cloud;
+pub(super) mod maintenance;
+mod snippets;
+
+const SCHEMA_VERSION: i64 = 7;
 const THUMBNAIL_UTI: &str = "public.jpeg";
 
 const SCHEMA: &str = "
@@ -52,7 +55,7 @@ CREATE TABLE IF NOT EXISTS clip_event (
     UNIQUE (batch_id, ordinal)
 );
 CREATE INDEX IF NOT EXISTS clip_event_payload ON clip_event (payload_id);
-PRAGMA user_version = 1;
+
 ";
 
 #[derive(Debug, Serialize)]
@@ -79,6 +82,8 @@ pub(super) struct Entry {
     height: Option<i64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     text: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    title: Option<String>,
 }
 
 impl Entry {
@@ -95,6 +100,7 @@ impl Entry {
             width: image.then(|| row.integer(6)),
             height: image.then(|| row.integer(7)),
             text: row.text(8),
+            title: row.text(9),
         }
     }
 }
@@ -104,16 +110,28 @@ pub(super) struct History(Database);
 impl History {
     pub(super) fn open(path: &CStr, read_only: bool) -> Result<Self> {
         let history = Self(Database::open(path, read_only)?);
-        let version = {
-            let mut row = history.0.prepare("PRAGMA user_version", &[])?;
-            row.step()?;
-            row.integer(0)
-        };
+        let version = history.schema_version()?;
         match (version, read_only) {
             (SCHEMA_VERSION, _) => {}
-            (0, false) => {
+            (0..=6, false) => {
                 history.0.exec("PRAGMA journal_mode = WAL;")?;
-                history.transaction("BEGIN IMMEDIATE", || Ok(history.0.exec(SCHEMA)?))?;
+                history.transaction("BEGIN IMMEDIATE", || {
+                    let version = history.schema_version()?;
+                    if version < 5 {
+                        history.0.exec(SCHEMA)?;
+                        history.0.exec(snippets::SCHEMA)?;
+                        history.0.exec(maintenance::SCHEMA)?;
+                        history.0.exec("ALTER TABLE snippet_collection ADD COLUMN icon TEXT NOT NULL DEFAULT 'folder';")?;
+                    }
+                    if version < SCHEMA_VERSION {
+                        history.0.exec("ALTER TABLE clip_event ADD COLUMN title TEXT;
+                                        ALTER TABLE clip_event ADD COLUMN search_title TEXT;")?;
+                        history.0.exec(snippets::ATTACHMENTS_SCHEMA)?;
+                        cloud::install(&history)?;
+                        history.0.exec("PRAGMA user_version = 7")?;
+                    }
+                    Ok(())
+                })?;
             }
             _ => return Err(Error::new("notReady", "history schema unavailable")),
         }
@@ -121,6 +139,12 @@ impl History {
             history.0.keep_wal_for_readers()?;
         }
         Ok(history)
+    }
+
+    fn schema_version(&self) -> Result<i64> {
+        let mut row = self.0.prepare("PRAGMA user_version", &[])?;
+        row.step()?;
+        Ok(row.integer(0))
     }
 
     fn transaction<T>(&self, begin: &str, work: impl FnOnce() -> Result<T>) -> Result<T> {
@@ -160,11 +184,12 @@ impl History {
         let query = query.unwrap_or_default().to_lowercase();
         self.transaction("BEGIN", || {
             let mut rows = self.0.prepare(
-                "SELECT e.id, p.kind, e.saved_at, p.size_bytes, p.preview, p.uti, p.width, p.height, NULL
+                "SELECT e.id, p.kind, e.saved_at, p.size_bytes, p.preview, p.uti, p.width, p.height, NULL, e.title
                  FROM clip_event e JOIN clip_payload p ON p.id = e.payload_id
-                 WHERE (?1 IS NULL OR p.kind = ?1) AND (?2 IS NULL OR e.id < ?2)
-                   AND (?3 = '' OR instr(p.search_text, ?3) > 0)
-                 ORDER BY e.id DESC LIMIT ?4",
+                 WHERE (?1 IS NULL OR p.kind = ?1)
+                   AND (?2 IS NULL OR (e.saved_at, e.id) < (SELECT saved_at, id FROM clip_event WHERE id = ?2))
+                   AND (?3 = '' OR instr(p.search_text, ?3) > 0 OR instr(e.search_title, ?3) > 0)
+                 ORDER BY e.saved_at DESC, e.id DESC LIMIT ?4",
                 &[kind.map_or(Value::Null, |kind| Value::Text(kind.name())), before.map_or(Value::Null, Value::Integer),
                   Value::Text(&query), Value::Integer(limit as i64 + 1)],
             )?;
@@ -180,7 +205,7 @@ impl History {
 
     pub(super) fn detail(&self, id: i64) -> Result<Entry> {
         let mut row = self.0.prepare(
-            "SELECT e.id, p.kind, e.saved_at, p.size_bytes, p.preview, p.uti, p.width, p.height, p.text_body
+            "SELECT e.id, p.kind, e.saved_at, p.size_bytes, p.preview, p.uti, p.width, p.height, p.text_body, e.title
              FROM clip_event e JOIN clip_payload p ON p.id = e.payload_id WHERE e.id = ?1",
             &[Value::Integer(id)],
         )?;
@@ -207,12 +232,32 @@ impl History {
         if !row.step()? || (thumbnail && row.integer(2) == 0) {
             return Err(Error::new("notFound", "requested image is unavailable"));
         }
+        let uti = row.text(1).expect("image UTI");
+        self.write_image(
+            c"clip_image",
+            row.integer(0),
+            path,
+            thumbnail,
+            &uti,
+            max_bytes,
+        )
+    }
+
+    fn write_image(
+        &self,
+        table: &CStr,
+        id: i64,
+        path: &Path,
+        thumbnail: bool,
+        uti: &str,
+        max_bytes: Option<usize>,
+    ) -> Result<Json> {
         let column = if thumbnail {
             c"thumbnail_blob"
         } else {
             c"original_blob"
         };
-        let blob = self.0.image_blob(column, row.integer(0), false)?;
+        let blob = self.0.blob(table, column, id, false)?;
         let length = blob.len();
         if max_bytes.is_some_and(|maximum| length > maximum) {
             return Err(Error::new(
@@ -220,11 +265,7 @@ impl History {
                 "image is too large for the keyboard",
             ));
         }
-        let uti = if thumbnail {
-            THUMBNAIL_UTI.into()
-        } else {
-            row.text(1).expect("image UTI")
-        };
+        let uti = if thumbnail { THUMBNAIL_UTI } else { uti };
         let mut file = File::create(path)?;
         let mut buffer = vec![0; TRANSFER_BUFFER];
         for offset in (0..length).step_by(buffer.len()) {
@@ -271,7 +312,7 @@ impl History {
                 }
             }
 
-            let saved_at = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_secs() as i64;
+            let saved_at = maintenance::unix_now();
             let mut saved = 0;
             for item in &mut items {
                 let exists = {
@@ -292,7 +333,8 @@ impl History {
             if automatic {
                 self.0.run("UPDATE metadata SET last_automatic = ?1 WHERE id = 1", &[Value::Blob(fingerprint.as_slice())])?;
             }
-            if saved > 0 { self.bump_version()?; }
+            let pruned = self.prune_history(saved_at)?;
+            if saved > 0 || pruned { self.bump_version()?; }
             Ok(json!({ "saved": saved, "version": self.state()?.version }))
         })
     }
@@ -303,18 +345,71 @@ impl History {
             .exec("UPDATE metadata SET version = version + 1 WHERE id = 1")?)
     }
 
+    pub(super) fn edit_clip(&self, id: i64, title: &str, text: Option<String>) -> Result<Json> {
+        let title = Some(title.trim()).filter(|title| !title.is_empty());
+        let search_title = title.map(str::to_lowercase);
+        self.transaction("BEGIN IMMEDIATE", || {
+            let (payload, kind) = {
+                let mut row = self.0.prepare(
+                    "SELECT p.id, p.kind FROM clip_event e
+                     JOIN clip_payload p ON p.id = e.payload_id WHERE e.id = ?1",
+                    &[Value::Integer(id)],
+                )?;
+                if !row.step()? {
+                    return Err(Error::new("notFound", "history entry no longer exists"));
+                }
+                (row.integer(0), row.text(1).expect("entry kind"))
+            };
+            let edited_payload = match text {
+                Some(_) if kind == "image" => {
+                    return Err(Error::new("invalidRequest", "image entries have no text to edit"));
+                }
+                Some(text) if text.trim().is_empty() => {
+                    return Err(Error::new("emptyClip", "history text is required"));
+                }
+                Some(text) => Staged::new(ImportItem::Text { ordinal: 0, text })?
+                    .save_payload(&self.0)?,
+                None => payload,
+            };
+            self.0.run(
+                "UPDATE clip_event SET payload_id = ?1, title = ?2, search_title = ?3 WHERE id = ?4",
+                &[
+                    Value::Integer(edited_payload),
+                    title.map_or(Value::Null, Value::Text),
+                    search_title.as_deref().map_or(Value::Null, Value::Text),
+                    Value::Integer(id),
+                ],
+            )?;
+            if edited_payload != payload {
+                self.remove_unused_payload(payload)?;
+            }
+            self.bump_version()?;
+            Ok(json!({"version": self.state()?.version}))
+        })
+    }
+
+    fn remove_unused_payload(&self, id: i64) -> Result<()> {
+        Ok(self.0.run(
+            "DELETE FROM clip_payload WHERE id = ?1 AND NOT EXISTS (SELECT 1 FROM clip_event WHERE payload_id = ?1)",
+            &[Value::Integer(id)],
+        )?)
+    }
+
     pub(super) fn delete(&self, id: i64) -> Result<State> {
         self.transaction("BEGIN IMMEDIATE", || {
             let payload = {
-                let mut row = self.0.prepare("SELECT payload_id FROM clip_event WHERE id = ?1", &[Value::Integer(id)])?;
+                let mut row = self.0.prepare(
+                    "SELECT payload_id FROM clip_event WHERE id = ?1",
+                    &[Value::Integer(id)],
+                )?;
                 row.step()?.then(|| row.integer(0))
             };
             if let Some(payload) = payload {
-                self.0.run("DELETE FROM clip_event WHERE id = ?1", &[Value::Integer(id)])?;
                 self.0.run(
-                    "DELETE FROM clip_payload WHERE id = ?1 AND NOT EXISTS (SELECT 1 FROM clip_event WHERE payload_id = ?1)",
-                    &[Value::Integer(payload)],
+                    "DELETE FROM clip_event WHERE id = ?1",
+                    &[Value::Integer(id)],
                 )?;
+                self.remove_unused_payload(payload)?;
                 self.bump_version()?;
             }
             self.state()

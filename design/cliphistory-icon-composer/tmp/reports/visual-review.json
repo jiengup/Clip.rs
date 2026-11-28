@@ -1,0 +1,25 @@
+{
+  "decision": "complete-candidate",
+  "reviewer": "main-agent",
+  "platforms_inspected": [
+    "iOS"
+  ],
+  "renders_inspected": [
+    "apple/iOS/Default.png",
+    "apple/iOS/Dark.png",
+    "apple/iOS/TintedLight.png",
+    "apple/iOS/TintedDark.png",
+    "apple/iOS/ClearLight.png",
+    "apple/iOS/ClearDark.png"
+  ],
+  "evidence": [
+    "cliphistory-icon-composer.preview.png",
+    "cliphistory-icon-composer.png",
+    "tmp/work/preview-64.png",
+    "tmp/work/app-64.png",
+    "tmp/work/default-64.png",
+    "tmp/work/ios-appearances.png",
+    "tmp/work/default-review.png"
+  ],
+  "notes": "Reviewed the softer default artwork at full size and 64 px. The white snippet lines and folded corner remain distinguishable. All five other Apple renders match the previously inspected PNGs byte for byte."
+}

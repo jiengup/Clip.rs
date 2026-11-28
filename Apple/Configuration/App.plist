@@ -17,9 +17,39 @@
 	<key>ClipHistoryAppGroup</key>
 	<string>$(CLIP_HISTORY_APP_GROUP)</string>
 	<key>CFBundleDisplayName</key>
-	<string>ClipHistory</string>
+	<string>Clip History</string>
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
+	<key>ClipHistoryCloudContainer</key>
+	<string>$(CLIP_HISTORY_ICLOUD_CONTAINER)</string>
+	<key>NSUbiquitousContainers</key>
+	<dict>
+		<key>CLIPHISTORY_CONTAINER_KEY</key>
+		<dict>
+			<key>NSUbiquitousContainerIsDocumentScopePublic</key>
+			<true/>
+			<key>NSUbiquitousContainerName</key>
+			<string>Clip History</string>
+			<key>NSUbiquitousContainerSupportedFolderLevels</key>
+			<string>None</string>
+		</dict>
+	</dict>
+	<key>UTExportedTypeDeclarations</key>
+	<array>
+		<dict>
+			<key>UTTypeIdentifier</key>
+			<string>$(CLIP_HISTORY_BUNDLE_ID).replica</string>
+			<key>UTTypeDescription</key>
+			<string>Clip History iCloud Replica</string>
+			<key>UTTypeConformsTo</key>
+			<array><string>public.data</string></array>
+			<key>UTTypeTagSpecification</key>
+			<dict>
+				<key>public.filename-extension</key>
+				<array><string>cliphistory</string></array>
+			</dict>
+		</dict>
+	</array>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>

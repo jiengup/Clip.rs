@@ -1,6 +1,8 @@
-import { announce, batch, cleanup, effect, host, mount, safeAreaInsets, signal, View } from "nsh";
+import { announce, batch, cleanup, effect, host, mount, safeAreaInsets, signal, Text, View, type JSX } from "nsh";
+import { AlertDialog } from "nsh/base";
 import {
   clipboard,
+  CollectionIcon,
   errorStatus,
   type ClipDetail as Detail,
   type ClipSummary,
@@ -10,18 +12,55 @@ import {
   type Status,
 } from "./bridge";
 import { ClipDetail } from "./ClipDetail";
-import { confirmDelete, StatusLine } from "./components";
+import { confirmDelete, glassStyle, StatusLine } from "./components";
 import { History } from "./History";
 import { Settings } from "./Settings";
+import { Snippets } from "./Snippets";
+
+const tabs = [
+  { id: "history", label: "历史", icon: "clock" },
+  { id: "snippets", label: "集合", icon: "folder" },
+  { id: "settings", label: "设置", icon: "gearshape" },
+] as const;
+
+type Tab = typeof tabs[number]["id"];
+
+function FloatingTabs(props: { tab: Tab; onChange: (tab: Tab) => void }): JSX.Element {
+  return (
+    <View class="absolute bottom-1 left-0 right-0 items-center" style={{ pointerEvents: "box-none" }}>
+      <View role="tablist" class="h-[60px] flex-row items-center rounded-full p-1" style={glassStyle}>
+        <Each of={tabs}>
+          {(tab) => {
+            const selected = () => props.tab === tab().id;
+            return (
+              <View
+                role="tab"
+                accessibilityLabel={tab().label}
+                accessibilityState={{ selected: selected() }}
+                testID={tab().id === "settings" ? "open-settings" : `tab-${tab().id}`}
+                class={`h-[52px] w-24 items-center justify-center gap-0.5 rounded-full active:opacity-70 ${selected() ? "bg-accent" : ""}`}
+                onPress={() => props.onChange(tab().id)}
+              >
+                <CollectionIcon icon={tab().icon} tint={selected() ? "blue" : "label"} class="h-5 w-5" />
+                <Text class={`text-xs font-semibold ${selected() ? "text-accent-foreground" : "text-foreground"}`}>{tab().label}</Text>
+              </View>
+            );
+          }}
+        </Each>
+      </View>
+    </View>
+  );
+}
 
 function App() {
   const insets = safeAreaInsets();
-  const page = signal<"history" | "detail" | "settings">("history");
+  const page = signal<Tab | "detail">("history");
   const items = signal<ClipSummary[]>([]);
   const filter = signal<Filter>("all");
   const query = signal("");
   const beforeID = signal<string>();
   const detail = signal<Detail>();
+  const editing = signal(false);
   const settings = signal<SettingsValues>();
   const status = signal<Status>();
   const loading = signal(true);
@@ -31,10 +70,14 @@ function App() {
   let listRequest = 0;
   let selectionRequest = 0;
   let latestVersion = -1;
+  let statusTimer: ReturnType<typeof setTimeout> | undefined;
+  cleanup(() => clearTimeout(statusTimer));
 
   function showStatus(value: Status) {
+    clearTimeout(statusTimer);
     status.set(value);
     announce(value.message);
+    statusTimer = setTimeout(() => status.set(undefined), 4_000);
   }
 
   async function load(filterValue: Filter, search: string, cursor?: string) {
@@ -93,17 +136,16 @@ function App() {
   function back() {
     ++selectionRequest;
     page.set("history");
-    status.set(undefined);
   }
 
-  async function openDetail(id: string) {
+  async function openDetail(id: string, edit = false) {
     const request = ++selectionRequest;
     try {
       const item = await clipboard.detail(id);
       if (request !== selectionRequest) return;
       batch(() => {
         detail.set(item);
-        status.set(undefined);
+        editing.set(edit);
         page.set("detail");
       });
     } catch (error) {
@@ -127,11 +169,11 @@ function App() {
     return perform(async () => settings.set(await clipboard.readSettings()));
   }
 
-  function openSettings() {
+  function selectTab(tab: Tab) {
+    if (page() === tab) return;
     ++selectionRequest;
-    status.set(undefined);
-    page.set("settings");
-    void loadSettings();
+    page.set(tab);
+    if (tab === "settings") void loadSettings();
   }
 
   function copy(item: Detail, format?: CopyFormat) {
@@ -144,21 +186,41 @@ function App() {
     });
   }
 
-  function remove(item: Detail) {
+  function remove(id: string) {
     return perform(async () => {
-      if (!await confirmDelete("删除这条历史？", "这条记录将从本机历史中移除。")) return;
-      await clipboard.remove(item.id);
-      back();
+      if (!await confirmDelete("删除这条历史？", "这条记录将从历史中移除。")) return;
+      await clipboard.remove(id);
+      if (page() === "detail") back();
       void refresh();
+      showStatus({ message: "历史记录已删除。", level: "info" });
     });
   }
 
-  function clearHistory() {
+  function edit(id: string, title: string, text?: string) {
     return perform(async () => {
-      if (!await confirmDelete("清空历史？", "这会删除本机保存的所有历史记录。")) return;
-      await clipboard.clear();
-      showStatus({ message: "历史已清空。", level: "info" });
+      await clipboard.edit(id, title, text);
+      back();
       void refresh();
+      showStatus({ message: "修改已保存。", level: "info" });
+    });
+  }
+
+  function addToCollection(id: string) {
+    return perform(async () => {
+      const { items } = await clipboard.collections();
+      if (!items.length) {
+        showStatus({ message: "请先在「集合」中新建一个集合。", level: "info" });
+        return;
+      }
+      const result = await AlertDialog.show({
+        title: "添加到集合",
+        presentation: "actionSheet",
+        actions: [...items.map(({ id, name }) => ({ id, label: name })), { id: "cancel", label: "取消", role: "cancel" }],
+      });
+      const collection = items.find(({ id }) => id === result.action);
+      if (!collection) return;
+      await clipboard.addToCollection(id, collection.id);
+      showStatus({ message: `已添加到「${collection.name}」。`, level: "info" });
     });
   }
 
@@ -172,51 +234,63 @@ function App() {
         paddingLeft: insets().left,
       }}
     >
-      <If when={page() === "history"}>
-        <History
-          items={items()}
-          filter={filter()}
-          query={query()}
-          loading={loading()}
-          failed={loadFailed()}
-          hasMore={beforeID() !== undefined}
-          onFilter={changeFilter}
-          onQuery={(value) => query.set(value)}
-          onOpen={(id) => void openDetail(id)}
-          onSettings={openSettings}
-          onRefresh={() => void refresh()}
-          onMore={loadMore}
-        />
-      </If>
-      <If when={page() === "detail" ? detail() : undefined}>
-        {(item) => (
-          <ClipDetail
-            item={item()}
-            busy={busy()}
-            onBack={back}
-            onCopy={(format) => void copy(item(), format)}
-            onDelete={() => void remove(item())}
+      <View class="relative flex-1">
+        <If when={page() === "history"}>
+          <History
+            items={items()}
+            filter={filter()}
+            query={query()}
+            loading={loading()}
+            failed={loadFailed()}
+            hasMore={beforeID() !== undefined}
+            onFilter={changeFilter}
+            onQuery={(value) => query.set(value)}
+            onOpen={(id) => void openDetail(id)}
+            onEdit={(id) => void openDetail(id, true)}
+            onAdd={(id) => void addToCollection(id)}
+            onDelete={(id) => void remove(id)}
+            onRefresh={() => void refresh()}
+            onMore={loadMore}
           />
-        )}
-      </If>
-      <If when={page() === "settings"}>
-        <Settings
-          values={settings()}
-          busy={busy()}
-          onBack={back}
-          onUpdate={(values) => void perform(async () => settings.set(await clipboard.updateSettings(values)))}
-          onOpenSettings={() => void perform(async () => { await clipboard.openSettings(); })}
-          onClear={() => void clearHistory()}
-          onReload={() => void loadSettings()}
-        />
-      </If>
-      <If when={status()}>
-        {(value) => (
-          <View class="shrink-0">
-            <StatusLine status={value()} />
-          </View>
-        )}
-      </If>
+        </If>
+        <If when={page() === "detail" ? detail() : undefined}>
+          {(item) => (
+            <ClipDetail
+              item={item()}
+              editing={editing()}
+              busy={busy()}
+              onBack={back}
+              onEdit={() => editing.set(true)}
+              onSave={(title, text) => void edit(item().id, title, text)}
+              onCopy={(format) => void copy(item(), format)}
+              onAdd={() => void addToCollection(item().id)}
+              onDelete={() => void remove(item().id)}
+            />
+          )}
+        </If>
+        <If when={page() === "snippets"}>
+          <Snippets onBack={back} onStatus={showStatus} />
+        </If>
+        <If when={page() === "settings"}>
+          <Settings
+            values={settings()}
+            busy={busy()}
+            onUpdate={(values) => void perform(async () => settings.set(await clipboard.updateSettings(values)))}
+            onReload={() => void loadSettings()}
+            onStatus={showStatus}
+          />
+        </If>
+        <If when={page() !== "detail"}>
+          <FloatingTabs tab={page() as Tab} onChange={selectTab} />
+        </If>
+        <If when={status()}>
+          {(value) => (
+            <View class="absolute left-5 right-5" style={{ bottom: page() === "detail" ? 12 : 76, pointerEvents: "none" }}>
+              <StatusLine status={value()} />
+            </View>
+          )}
+        </If>
+      </View>
     </View>
   );
 }

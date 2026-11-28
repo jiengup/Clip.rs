@@ -1,0 +1,248 @@
+{
+  "status": "ok",
+  "out": "/Users/bytedance/Documents/ChatGPT/ClipHistory/design/cliphistory-icon-composer",
+  "style_report": "tmp/reports/style-report.json",
+  "reports_dir": "tmp/reports",
+  "target_platforms": [
+    "iOS"
+  ],
+  "deliverable_type": "icon-composer-package",
+  "preview_svg": "cliphistory-icon-composer.preview.svg",
+  "preview_png": {
+    "width": 1024,
+    "height": 1024,
+    "visible_pixels": 1006147,
+    "visible_bounds": {
+      "min_x": 0,
+      "min_y": 0,
+      "max_x": 1023,
+      "max_y": 1023
+    }
+  },
+  "app_svg": "cliphistory-icon-composer.svg",
+  "app_png": {
+    "width": 1024,
+    "height": 1024,
+    "visible_pixels": 1048576,
+    "visible_bounds": {
+      "min_x": 0,
+      "min_y": 0,
+      "max_x": 1023,
+      "max_y": 1023
+    }
+  },
+  "icon_composer_bundle": "AppIcon.icon",
+  "apple_adapter": {
+    "bundle": "AppIcon.icon",
+    "exports": {
+      "status": "generated",
+      "tool": "/Applications/Xcode.app/Contents/Applications/Icon Composer.app/Contents/Executables/ictool",
+      "scale": 1,
+      "platforms": [
+        "iOS"
+      ],
+      "profiles": [
+        {
+          "platform": "iOS",
+          "width": 1024,
+          "height": 1024,
+          "renditions": [
+            "Default",
+            "Dark",
+            "TintedLight",
+            "TintedDark",
+            "ClearLight",
+            "ClearDark"
+          ]
+        }
+      ],
+      "files": [
+        "apple/iOS/Default.png",
+        "apple/iOS/Dark.png",
+        "apple/iOS/TintedLight.png",
+        "apple/iOS/TintedDark.png",
+        "apple/iOS/ClearLight.png",
+        "apple/iOS/ClearDark.png"
+      ]
+    }
+  },
+  "generated_files_manifest_validation": {
+    "status": "valid",
+    "files": [
+      "cliphistory-icon-composer.preview.svg",
+      "cliphistory-icon-composer.preview.png",
+      "cliphistory-icon-composer.svg",
+      "cliphistory-icon-composer.png",
+      "layers/01-background.svg",
+      "layers/02-archived-clipping.svg",
+      "layers/03-current-clipping.svg",
+      "layers/04-folded-corner.svg",
+      "layers/05-snippet-lines.svg",
+      "AppIcon.icon/icon.json",
+      "AppIcon.icon/Assets/01-archived-clipping.svg",
+      "AppIcon.icon/Assets/02-current-clipping.svg",
+      "AppIcon.icon/Assets/03-folded-corner.svg",
+      "AppIcon.icon/Assets/04-snippet-lines.svg",
+      "apple/iOS/Default.png",
+      "apple/iOS/Dark.png",
+      "apple/iOS/TintedLight.png",
+      "apple/iOS/TintedDark.png",
+      "apple/iOS/ClearLight.png",
+      "apple/iOS/ClearDark.png",
+      "tmp/README.md",
+      "tmp/reports/style-report.json",
+      "tmp/reports/package-verification.json",
+      "tmp/reports/reference-diff.png",
+      "tmp/reports/reference-overlay.png",
+      "tmp/reports/reference-side-by-side.png",
+      "tmp/reports/visual-review.json"
+    ],
+    "problems": []
+  },
+  "checked_assets": [
+    "AppIcon.icon/Assets/01-archived-clipping.svg",
+    "AppIcon.icon/Assets/02-current-clipping.svg",
+    "AppIcon.icon/Assets/03-folded-corner.svg",
+    "AppIcon.icon/Assets/04-snippet-lines.svg"
+  ],
+  "icon_composer_layer_decisions": [
+    {
+      "layer": "archived clipping",
+      "asset": "AppIcon.icon/Assets/01-archived-clipping.svg",
+      "source_layer": "layers/02-archived-clipping.svg",
+      "format": "svg",
+      "reason": "simple editable vector layer",
+      "editability": "imported as editable vector",
+      "text_handling": "not text"
+    },
+    {
+      "layer": "current clipping",
+      "asset": "AppIcon.icon/Assets/02-current-clipping.svg",
+      "source_layer": "layers/03-current-clipping.svg",
+      "format": "svg",
+      "reason": "simple editable vector layer",
+      "editability": "imported as editable vector",
+      "text_handling": "not text"
+    },
+    {
+      "layer": "folded corner",
+      "asset": "AppIcon.icon/Assets/03-folded-corner.svg",
+      "source_layer": "layers/04-folded-corner.svg",
+      "format": "svg",
+      "reason": "simple editable vector layer",
+      "editability": "imported as editable vector",
+      "text_handling": "not text"
+    },
+    {
+      "layer": "snippet lines",
+      "asset": "AppIcon.icon/Assets/04-snippet-lines.svg",
+      "source_layer": "layers/05-snippet-lines.svg",
+      "format": "svg",
+      "reason": "simple editable vector layer",
+      "editability": "imported as editable vector",
+      "text_handling": "not text"
+    }
+  ],
+  "svg_material_warnings": [],
+  "png_layer_hygiene": [],
+  "semantic_review": {
+    "status": "exact-enough",
+    "identity_risk": "low",
+    "basis": "Original clipboard-history artwork. The Dock screenshot informed composition and restraint only.",
+    "route": "semantic-svg",
+    "notes": "Use separate, flat vectors for the back clipping, front clipping, folded corner and snippet lines. Apple applies the material and appearance changes."
+  },
+  "source_analysis": null,
+  "source_analysis_validation": {
+    "status": "missing",
+    "problems": []
+  },
+  "acceptance": null,
+  "visual_review": {
+    "decision": "complete-candidate",
+    "reviewer": "main-agent",
+    "platforms_inspected": [
+      "iOS"
+    ],
+    "renders_inspected": [
+      "apple/iOS/Default.png",
+      "apple/iOS/Dark.png",
+      "apple/iOS/TintedLight.png",
+      "apple/iOS/TintedDark.png",
+      "apple/iOS/ClearLight.png",
+      "apple/iOS/ClearDark.png"
+    ],
+    "evidence": [
+      "cliphistory-icon-composer.preview.png",
+      "cliphistory-icon-composer.png",
+      "tmp/work/preview-64.png",
+      "tmp/work/app-64.png",
+      "tmp/work/default-64.png",
+      "tmp/work/ios-appearances.png",
+      "tmp/work/default-review.png"
+    ],
+    "notes": "Reviewed the softer default artwork at full size and 64 px. The white snippet lines and folded corner remain distinguishable. All five other Apple renders match the previously inspected PNGs byte for byte."
+  },
+  "apple_exports_validation": {
+    "status": "valid",
+    "platforms": [
+      "iOS"
+    ],
+    "files": [
+      "apple/iOS/Default.png",
+      "apple/iOS/Dark.png",
+      "apple/iOS/TintedLight.png",
+      "apple/iOS/TintedDark.png",
+      "apple/iOS/ClearLight.png",
+      "apple/iOS/ClearDark.png"
+    ],
+    "rendered_files": [
+      {
+        "file": "apple/iOS/Default.png",
+        "width": 1024,
+        "height": 1024
+      },
+      {
+        "file": "apple/iOS/Dark.png",
+        "width": 1024,
+        "height": 1024
+      },
+      {
+        "file": "apple/iOS/TintedLight.png",
+        "width": 1024,
+        "height": 1024
+      },
+      {
+        "file": "apple/iOS/TintedDark.png",
+        "width": 1024,
+        "height": 1024
+      },
+      {
+        "file": "apple/iOS/ClearLight.png",
+        "width": 1024,
+        "height": 1024
+      },
+      {
+        "file": "apple/iOS/ClearDark.png",
+        "width": 1024,
+        "height": 1024
+      }
+    ],
+    "problems": []
+  },
+  "outcome": {
+    "pixel_status": "not_required",
+    "local_gate_status": "not_checked",
+    "semantic_status": "exact-enough",
+    "identity_risk": "low",
+    "route": "semantic-svg",
+    "deliverable_type": "icon-composer-package",
+    "asset_format": "svg",
+    "route_status": "complete_candidate",
+    "review_required": false,
+    "recommended_action": "inspect_named_outputs_and_icon_composer_assets"
+  },
+  "reference_comparison": null,
+  "warnings": [],
+  "failures": []
+}

@@ -142,7 +142,68 @@ enum Request {
     Delete {
         id: i64,
     },
+    EditClip {
+        id: i64,
+        title: String,
+        text: Option<String>,
+    },
+    AddClipToCollection {
+        id: i64,
+        collection_id: i64,
+    },
     Clear,
+    HistoryManagement,
+    CloudState,
+    CloudExport {
+        path: PathBuf,
+    },
+    CloudMerge {
+        path: PathBuf,
+    },
+    SetRetention {
+        max_records: Option<i64>,
+        max_days: Option<i64>,
+    },
+    MaintainHistory,
+    CleanHistory {
+        scope: history::maintenance::Scope,
+    },
+    Collections,
+    CollectionStorage,
+    SaveCollection {
+        id: Option<i64>,
+        name: String,
+        icon: Option<String>,
+    },
+    DeleteCollection {
+        id: i64,
+    },
+    Snippets {
+        collection_id: Option<i64>,
+        before: Option<i64>,
+        limit: Option<usize>,
+    },
+    Snippet {
+        id: i64,
+    },
+    SnippetImage {
+        id: i64,
+        path: PathBuf,
+        max_bytes: Option<usize>,
+    },
+    SnippetThumbnail {
+        id: i64,
+        path: PathBuf,
+    },
+    SaveSnippet {
+        collection_id: Option<i64>,
+        id: Option<i64>,
+        title: String,
+        text: String,
+    },
+    DeleteSnippet {
+        id: i64,
+    },
     Settings {
         keyboard_capture: Option<bool>,
         app_capture: Option<bool>,
@@ -153,7 +214,20 @@ impl Request {
     fn writes_db(&self) -> bool {
         matches!(
             self,
-            Self::Save { .. } | Self::Delete { .. } | Self::Clear | Self::Settings { .. }
+            Self::Save { .. }
+                | Self::Delete { .. }
+                | Self::EditClip { .. }
+                | Self::AddClipToCollection { .. }
+                | Self::Clear
+                | Self::SetRetention { .. }
+                | Self::MaintainHistory
+                | Self::CleanHistory { .. }
+                | Self::CloudMerge { .. }
+                | Self::Settings { .. }
+                | Self::SaveSnippet { .. }
+                | Self::DeleteSnippet { .. }
+                | Self::SaveCollection { .. }
+                | Self::DeleteCollection { .. }
         )
     }
 }
@@ -189,7 +263,52 @@ fn execute(path: &CStr, read_only: bool, request: Request) -> Result<Json> {
             items,
         } => history.save(&batch_id, epoch, source, automatic, items),
         Request::Delete { id } => Ok(json!(history.delete(id)?)),
-        Request::Clear => Ok(json!(history.clear()?)),
+        Request::EditClip { id, title, text } => history.edit_clip(id, &title, text),
+        Request::AddClipToCollection { id, collection_id } => {
+            history.add_clip_to_collection(id, collection_id)
+        }
+        Request::Clear => {
+            let state = history.clear()?;
+            history.compact_history();
+            Ok(json!(state))
+        }
+        Request::CloudState => history.cloud_state(),
+        Request::CloudExport { path } => history.export_cloud(&path),
+        Request::CloudMerge { path } => Ok(json!(history.merge_cloud(&path)?)),
+        Request::HistoryManagement => history.history_management(),
+        Request::SetRetention {
+            max_records,
+            max_days,
+        } => Ok(json!(history.set_retention(max_records, max_days)?)),
+        Request::MaintainHistory => Ok(json!(history.maintain_history()?)),
+        Request::CleanHistory { scope } => Ok(json!(history.clean_history(scope)?)),
+        Request::Collections => history.collections(),
+        Request::CollectionStorage => history.collection_storage(),
+        Request::SaveCollection { id, name, icon } => {
+            history.save_collection(id, &name, icon.as_deref())
+        }
+        Request::DeleteCollection { id } => history.delete_collection(id),
+        Request::Snippets {
+            before,
+            limit,
+            collection_id,
+        } => history.snippets(before, limit.unwrap_or(30), collection_id),
+        Request::Snippet { id } => history.snippet(id),
+        Request::SnippetImage {
+            id,
+            path,
+            max_bytes,
+        } => history.output_snippet_image(id, &path, false, max_bytes),
+        Request::SnippetThumbnail { id, path } => {
+            history.output_snippet_image(id, &path, true, None)
+        }
+        Request::SaveSnippet {
+            id,
+            title,
+            text,
+            collection_id,
+        } => history.save_snippet(id, &title, &text, collection_id),
+        Request::DeleteSnippet { id } => history.delete_snippet(id),
         Request::Settings {
             keyboard_capture,
             app_capture,

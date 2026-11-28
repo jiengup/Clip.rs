@@ -17,7 +17,7 @@
 	<key>ClipHistoryAppGroup</key>
 	<string>$(CLIP_HISTORY_APP_GROUP)</string>
 	<key>CFBundleDisplayName</key>
-	<string>存到 ClipHistory</string>
+	<string>存到 Clip History</string>
 	<key>CFBundlePackageType</key>
 	<string>XPC!</string>
 	<key>NSExtension</key>

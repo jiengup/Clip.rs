@@ -56,6 +56,18 @@ fn text(ordinal: i64, value: &str) -> Json {
     json!({ "ordinal": ordinal, "kind": "text", "text": value })
 }
 
+fn remove_schema_v7(database: &Database) {
+    database
+        .exec(
+            "DROP TRIGGER cloud_clip_update;
+         DROP TABLE snippet_image;
+         ALTER TABLE clip_event DROP COLUMN search_title;
+         ALTER TABLE clip_event DROP COLUMN title;
+         PRAGMA user_version = 6;",
+        )
+        .unwrap();
+}
+
 #[test]
 fn text_round_trips_and_search_matches_unicode_and_literal_characters() {
     let fixture = Fixture::new();
@@ -276,4 +288,432 @@ fn c_api_returns_success_and_error_envelopes() {
         unsafe { serde_json::from_slice(CStr::from_ptr(result).to_bytes()).unwrap() };
     unsafe { clip_core_free(result) };
     assert_eq!(response["error"]["code"], "invalidRequest");
+}
+
+#[test]
+fn snippets_migrate_and_survive_clearing_history() {
+    let fixture = Fixture::new();
+    fixture.save("previous", false, vec![text(0, "history")]);
+    {
+        let database = Database::open(&fixture.database, false).unwrap();
+        remove_schema_v7(&database);
+        database
+            .exec("DROP TABLE snippet; ALTER TABLE snippet_collection DROP COLUMN icon; PRAGMA user_version = 1;")
+            .unwrap();
+    }
+    let body = "   预约模板 📅\n第二行  ";
+    let saved = fixture.request(json!({"op": "saveSnippet", "title": " 预约 ", "text": body}));
+    let id = saved["id"].clone();
+    assert_eq!(fixture.entries().len(), 1);
+    assert_eq!(
+        fixture.request(json!({"op": "snippets"}))["items"][0]["title"],
+        "预约"
+    );
+    assert_eq!(
+        fixture.request(json!({"op": "snippet", "id": id}))["text"],
+        body
+    );
+
+    fixture.request(json!({"op": "clear"}));
+    assert!(fixture.entries().is_empty());
+    assert_eq!(
+        fixture.request(json!({"op": "snippet", "id": id}))["text"],
+        body
+    );
+    fixture.request(json!({"op": "saveSnippet", "id": id, "title": "", "text": "已编辑"}));
+    assert_eq!(
+        fixture.request(json!({"op": "snippet", "id": id}))["text"],
+        "已编辑"
+    );
+    fixture.request(json!({"op": "deleteSnippet", "id": id}));
+    assert_eq!(
+        fixture.request(json!({"op": "snippets"}))["items"],
+        json!([])
+    );
+}
+
+#[test]
+fn collections_filter_and_delete_without_losing_snippets() {
+    let fixture = Fixture::new();
+    let ungrouped = fixture.request(json!({"op": "saveSnippet", "title": "", "text": "未分组"}));
+    {
+        let database = Database::open(&fixture.database, false).unwrap();
+        remove_schema_v7(&database);
+        database.exec("DROP TABLE snippet_membership; DROP TABLE snippet_collection; PRAGMA user_version = 2;").unwrap();
+    }
+    let work = fixture.request(json!({"op": "saveCollection", "name": " 工作 "}))["id"].clone();
+    let travel = fixture.request(json!({"op": "saveCollection", "name": "旅行"}))["id"].clone();
+    let id = fixture.request(
+        json!({"op": "saveSnippet", "title": "模板", "text": "正文", "collectionId": work}),
+    )["id"]
+        .clone();
+    let page = fixture.request(json!({"op": "snippets", "collectionId": work}));
+    assert_eq!(page["items"].as_array().unwrap().len(), 1);
+    assert_eq!(page["items"][0]["id"], id);
+    assert_eq!(
+        fixture.request(json!({"op": "snippet", "id": ungrouped["id"]}))["collectionId"],
+        Json::Null
+    );
+    fixture.request(json!({"op": "saveSnippet", "id": id, "title": "模板", "text": "正文", "collectionId": travel}));
+    assert_eq!(
+        fixture.request(json!({"op": "snippets", "collectionId": work}))["items"],
+        json!([])
+    );
+    fixture.request(json!({"op": "saveCollection", "id": travel, "name": "出游"}));
+    assert_eq!(
+        fixture.request(json!({"op": "collections"}))["items"][1]["name"],
+        "出游"
+    );
+    fixture.request(json!({"op": "deleteCollection", "id": travel}));
+    let remaining = fixture.request(json!({"op": "snippet", "id": id}));
+    assert_eq!(remaining["text"], "正文");
+    assert_eq!(remaining["collectionId"], Json::Null);
+    assert_eq!(
+        fixture.request(json!({"op": "snippets"}))["items"]
+            .as_array()
+            .unwrap()
+            .len(),
+        2
+    );
+}
+
+#[test]
+fn history_policy_defaults_to_unlimited_and_applies_both_limits() {
+    let fixture = Fixture::new();
+    fixture.save("old", false, vec![text(0, "old")]);
+    {
+        let db = Database::open(&fixture.database, false).unwrap();
+        remove_schema_v7(&db);
+        db.exec(
+            "UPDATE clip_event SET saved_at = unixepoch() - 2 * 86400;
+                 DROP TABLE history_retention; ALTER TABLE snippet_collection DROP COLUMN icon;
+                 PRAGMA user_version = 3;",
+        )
+        .unwrap();
+    }
+    let management = fixture.request(json!({"op": "historyManagement"}));
+    assert_eq!(
+        management["retention"],
+        json!({"maxRecords": null, "maxDays": null})
+    );
+    assert_eq!(fixture.entries().len(), 1);
+    fixture.save("new", false, vec![text(0, "new-1"), text(1, "new-2")]);
+    fixture.request(json!({"op": "setRetention", "maxDays": 1, "maxRecords": 2}));
+    assert_eq!(
+        fixture
+            .entries()
+            .iter()
+            .map(|e| e["preview"].as_str().unwrap())
+            .collect::<Vec<_>>(),
+        ["new-2", "new-1"]
+    );
+    fixture.save("latest", true, vec![text(0, "latest")]);
+    assert_eq!(
+        fixture
+            .entries()
+            .iter()
+            .map(|e| e["preview"].as_str().unwrap())
+            .collect::<Vec<_>>(),
+        ["latest", "new-2"]
+    );
+    {
+        let db = Database::open(&fixture.database, false).unwrap();
+        db.exec("UPDATE clip_event SET saved_at = unixepoch() - 2 * 86400 WHERE batch_id = 'new';")
+            .unwrap();
+    }
+    fixture.request(json!({"op": "maintainHistory"}));
+    assert_eq!(fixture.entries().len(), 1);
+}
+
+#[test]
+fn history_stats_deduplicate_payloads_and_clean_only_the_confirmed_scope() {
+    let fixture = Fixture::new();
+    fixture.save("year", false, vec![text(0, "shared")]);
+    fixture.save("month", false, vec![text(0, "month")]);
+    fixture.save("week", false, vec![text(0, "week")]);
+    fixture.save("day", false, vec![text(0, "day")]);
+    fixture.save("recent", false, vec![text(0, "shared")]);
+    fixture.request(json!({"op":"saveSnippet", "title":"kept", "text":"custom"}));
+    {
+        let db = Database::open(&fixture.database, false).unwrap();
+        db.exec("UPDATE clip_event SET saved_at = unixepoch() - 86400 * CASE batch_id
+                 WHEN 'year' THEN 400 WHEN 'month' THEN 45 WHEN 'week' THEN 8 WHEN 'day' THEN 2 ELSE 0 END;").unwrap();
+    }
+    let stats = fixture.request(json!({"op":"historyManagement"}))["stats"].clone();
+    assert_eq!(
+        stats,
+        json!([
+            {"scope":"all","count":5,"bytes":18},
+            {"scope":"day","count":4,"bytes":18},
+            {"scope":"week","count":3,"bytes":15},
+            {"scope":"month","count":2,"bytes":11},
+            {"scope":"year","count":1,"bytes":6}
+        ])
+    );
+    fixture.request(json!({"op":"cleanHistory","scope":"week"}));
+    assert_eq!(
+        fixture
+            .entries()
+            .iter()
+            .map(|e| e["preview"].as_str().unwrap())
+            .collect::<Vec<_>>(),
+        ["shared", "day"]
+    );
+    assert_eq!(
+        fixture.request(json!({"op":"snippets"}))["items"]
+            .as_array()
+            .unwrap()
+            .len(),
+        1
+    );
+}
+
+#[test]
+fn collection_icons_migrate_default_and_preserve_emoji() {
+    let fixture = Fixture::new();
+    fixture.request(json!({"op":"saveCollection","name":"旧集合"}));
+    {
+        let db = Database::open(&fixture.database, false).unwrap();
+        remove_schema_v7(&db);
+        db.exec("ALTER TABLE snippet_collection DROP COLUMN icon; PRAGMA user_version = 4;")
+            .unwrap();
+    }
+    assert_eq!(
+        fixture.request(json!({"op":"collections"}))["items"][0]["icon"],
+        "folder"
+    );
+    let id =
+        fixture.request(json!({"op":"saveCollection","name":"出门","icon":"👩🏽‍💻"}))["id"].clone();
+    fixture.request(json!({"op":"saveCollection","id":id,"name":"旅行"}));
+    assert_eq!(
+        fixture.request(json!({"op":"collections"}))["items"][1]["icon"],
+        "👩🏽‍💻"
+    );
+    fixture.request(json!({"op":"saveCollection","id":id,"name":"旅行","icon":"airplane"}));
+    assert_eq!(
+        fixture.request(json!({"op":"collections"}))["items"][1]["icon"],
+        "airplane"
+    );
+}
+
+#[test]
+fn cloud_replicas_merge_text_images_membership_and_deletions() {
+    let first = Fixture::new();
+    let second = Fixture::new();
+    first.save("first-only", false, vec![text(0, "A")]);
+    second.save("second-only", false, vec![text(0, "B")]);
+    let image = first.dir.path().join("photo.png");
+    fs::write(&image, b"image-attachment").unwrap();
+    first.save(
+        "photo",
+        false,
+        vec![json!({
+            "ordinal": 0, "kind": "image", "path": image,
+            "uti": "public.png", "width": 10, "height": 10,
+        })],
+    );
+    let group =
+        first.request(json!({"op": "saveCollection", "name": "出游", "icon": "🌅"}))["id"].clone();
+    first.request(
+        json!({"op": "saveSnippet", "title": "行程", "text": "正文", "collectionId": group}),
+    );
+
+    let older = first.dir.path().join("older.sqlite");
+    first.request(json!({"op": "cloudExport", "path": older}));
+    let before = second.request(json!({"op": "cloudState"}))["generation"].clone();
+    let merge = second.request(json!({"op": "cloudMerge", "path": older}));
+    assert_eq!(
+        second.request(json!({"op": "cloudMerge", "path": older})),
+        merge
+    );
+    assert_eq!(
+        second.request(json!({"op": "cloudState"}))["generation"],
+        before
+    );
+    assert_eq!(second.entries().len(), 3);
+    let collection = second.request(json!({"op": "collections"}))["items"][0].clone();
+    assert_eq!(collection["icon"], "🌅");
+    let snippets = second.request(json!({"op": "snippets", "collectionId": collection["id"]}));
+    let shortcut = snippets["items"][0]["id"].clone();
+    assert_eq!(snippets["items"][0]["preview"], "正文");
+    let photo = second
+        .entries()
+        .into_iter()
+        .find(|entry| entry["kind"] == "image")
+        .unwrap();
+    let exported = second.dir.path().join("photo-export.png");
+    second.request(json!({"op": "exportImage", "id": photo["id"], "path": exported}));
+    assert_eq!(fs::read(exported).unwrap(), b"image-attachment");
+
+    second.request(json!({"op": "delete", "id": photo["id"]}));
+    second.request(json!({"op": "saveSnippet", "id": shortcut, "title": "行程", "text": "修改", "collectionId": collection["id"]}));
+    let newer = second.dir.path().join("newer.sqlite");
+    second.request(json!({"op": "cloudExport", "path": newer}));
+    first.request(json!({"op": "cloudMerge", "path": newer}));
+    assert_eq!(first.entries().len(), 2);
+    assert!(first.entries().iter().all(|entry| entry["kind"] == "text"));
+    let changed = first.request(json!({"op": "snippets", "collectionId": group}));
+    assert_eq!(changed["items"][0]["preview"], "修改");
+    first.request(json!({"op": "cloudMerge", "path": older}));
+    assert_eq!(first.entries().len(), 2);
+    assert_eq!(
+        first.request(json!({"op": "snippets", "collectionId": group})),
+        changed
+    );
+}
+
+#[test]
+fn editing_a_history_entry_preserves_other_events_with_the_same_text() {
+    let fixture = Fixture::new();
+    fixture.save("first", false, vec![text(0, "原文")]);
+    fixture.save("second", false, vec![text(0, "原文")]);
+    let entries = fixture.entries();
+    let first = &entries[0]["id"];
+    let second = &entries[1]["id"];
+    let version = fixture.request(json!({"op": "state"}))["version"]
+        .as_i64()
+        .unwrap();
+
+    let changed = fixture
+        .request(json!({"op": "editClip", "id": first, "title": "  Æther  ", "text": "新内容"}));
+    assert_eq!(changed["version"], version + 1);
+    let edited = fixture.request(json!({"op": "detail", "id": first}));
+    assert_eq!(edited["title"], "Æther");
+    assert_eq!(edited["text"], "新内容");
+    assert_eq!(edited["savedAt"], entries[0]["savedAt"]);
+    assert_eq!(
+        fixture.request(json!({"op": "detail", "id": second}))["text"],
+        "原文"
+    );
+    assert_eq!(
+        fixture.request(json!({"op": "list", "query": "æther"}))["items"][0]["id"],
+        *first
+    );
+    assert_eq!(
+        fixture.request(json!({"op":"historyManagement"}))["stats"][0]["bytes"],
+        "Æther原文新内容".len()
+    );
+
+    let error = fixture
+        .try_request(json!({"op": "editClip", "id": first, "title": "", "text": " "}))
+        .unwrap_err();
+    assert_eq!(error.code, "emptyClip");
+    fixture.request(json!({"op": "editClip", "id": first, "title": " ", "text": null}));
+    let cleared = fixture.request(json!({"op": "detail", "id": first}));
+    assert!(cleared.get("title").is_none());
+    assert_eq!(cleared["text"], "新内容");
+}
+
+#[test]
+fn collection_copies_keep_originals_and_report_text_and_image_bytes() {
+    let fixture = Fixture::new();
+    let group = fixture.request(json!({"op": "saveCollection", "name": "收藏"}))["id"].clone();
+    let empty = fixture.request(json!({"op": "saveCollection", "name": "空集合"}))["id"].clone();
+    fixture.request(json!({"op": "saveSnippet", "title": "旧", "text": "未分类"}));
+    fixture.save("text", false, vec![text(0, "保留\0原文")]);
+    let text_id = fixture.entries()[0]["id"].clone();
+    let text_copy = fixture
+        .request(json!({"op": "addClipToCollection", "id": text_id, "collectionId": group}))["id"]
+        .clone();
+
+    let original = fixture.dir.path().join("original.png");
+    let thumb = fixture.dir.path().join("thumbnail.jpg");
+    let original_bytes = vec![0xc3; TRANSFER_BUFFER * 2 + 29];
+    fs::write(&original, &original_bytes).unwrap();
+    fs::write(&thumb, b"thumbnail").unwrap();
+    fixture.save(
+        "photo",
+        false,
+        vec![json!({
+            "ordinal": 0, "kind": "image", "path": original, "thumbnailPath": thumb,
+            "uti": "public.png", "width": 10, "height": 20,
+        })],
+    );
+    let photo_id = fixture.entries()[0]["id"].clone();
+    fixture.request(json!({"op": "editClip", "id": photo_id, "title": "旅途"}));
+    let photo_copy = fixture
+        .request(json!({"op": "addClipToCollection", "id": photo_id, "collectionId": group}))["id"]
+        .clone();
+    fixture.request(json!({"op": "saveSnippet", "id": photo_copy, "title": "照片", "text": "", "collectionId": group}));
+    fixture.request(json!({"op": "clear"}));
+
+    let snippets = fixture.request(json!({"op": "snippets", "collectionId": group}));
+    assert_eq!(snippets["items"][0]["title"], "照片");
+    assert_eq!(snippets["items"][0]["kind"], "image");
+    assert_eq!(snippets["items"][1]["kind"], "text");
+    assert_eq!(
+        fixture.request(json!({"op": "snippet", "id": text_copy}))["text"],
+        "保留\0原文"
+    );
+
+    let copied = fixture.dir.path().join("copy.png");
+    let copied_thumb = fixture.dir.path().join("copy-thumb.jpg");
+    assert_eq!(
+        fixture.request(json!({"op": "snippetImage", "id": photo_copy, "path": copied}))["uti"],
+        "public.png"
+    );
+    assert_eq!(
+        fixture.request(json!({"op": "snippetThumbnail", "id": photo_copy, "path": copied_thumb}))
+            ["uti"],
+        "public.jpeg"
+    );
+    assert_eq!(fs::read(copied).unwrap(), original_bytes);
+    assert_eq!(fs::read(copied_thumb).unwrap(), b"thumbnail");
+
+    let group_bytes = "保留\0原文照片thumbnail".len() + original_bytes.len();
+    let ungrouped_bytes = "旧未分类".len();
+    assert_eq!(
+        fixture.request(json!({"op": "collectionStorage"})),
+        json!({
+            "count": 3,
+            "bytes": group_bytes + ungrouped_bytes,
+            "collections": [
+                {"id": null, "name": "未分类", "count": 1, "bytes": ungrouped_bytes},
+                {"id": group, "name": "收藏", "count": 2, "bytes": group_bytes},
+                {"id": empty, "name": "空集合", "count": 0, "bytes": 0},
+            ],
+        })
+    );
+}
+
+#[test]
+fn schema_six_archives_merge_before_syncing_edited_history_and_collection_images() {
+    let first = Fixture::new();
+    let second = Fixture::new();
+    let group = first.request(json!({"op": "saveCollection", "name": "旅行"}))["id"].clone();
+    first.save("text", false, vec![text(0, "原文")]);
+    let original = first.dir.path().join("photo.png");
+    fs::write(&original, b"photo").unwrap();
+    first.save("photo", false, vec![json!({
+        "ordinal": 0, "kind": "image", "path": original, "uti": "public.png", "width": 10, "height": 20,
+    })]);
+    let new_schema = first.dir.path().join("older.sqlite");
+    first.request(json!({"op": "cloudExport", "path": new_schema}));
+    let old_schema = CString::new(new_schema.as_os_str().as_bytes()).unwrap();
+    remove_schema_v7(&Database::open(&old_schema, false).unwrap());
+    second.request(json!({"op": "cloudMerge", "path": new_schema}));
+
+    let group_on_second = &second.request(json!({"op": "collections"}))["items"][0]["id"];
+    let entries = second.entries();
+    let photo = &entries[0]["id"];
+    let text = &entries[1]["id"];
+    second.request(json!({"op": "editClip", "id": text, "title": "新标题", "text": "新内容"}));
+    second.request(
+        json!({"op": "addClipToCollection", "id": photo, "collectionId": group_on_second}),
+    );
+    second.request(json!({"op": "delete", "id": photo}));
+    let newer = second.dir.path().join("newer.sqlite");
+    second.request(json!({"op": "cloudExport", "path": newer}));
+    first.request(json!({"op": "cloudMerge", "path": newer}));
+
+    let entries = first.entries();
+    assert_eq!(entries.len(), 1);
+    assert_eq!(entries[0]["title"], "新标题");
+    assert_eq!(entries[0]["preview"], "新内容");
+    let snippets = first.request(json!({"op": "snippets", "collectionId": group}));
+    assert_eq!(snippets["items"][0]["kind"], "image");
+    let exported = first.dir.path().join("replica-photo.png");
+    first
+        .request(json!({"op": "snippetImage", "id": snippets["items"][0]["id"], "path": exported}));
+    assert_eq!(fs::read(exported).unwrap(), b"photo");
 }

@@ -1,133 +1,171 @@
 import UIKit
 
+private enum GalleryItem {
+    case history(Clip)
+    case snippet(SnippetSummary)
+}
+
+private enum HistoryFilter: CaseIterable {
+    case all, text, image
+
+    var title: String {
+        switch self {
+        case .all: return "全部"
+        case .text: return "文本"
+        case .image: return "图片"
+        }
+    }
+
+    var image: UIImage? {
+        switch self {
+        case .all: return nil
+        case .text: return UIImage(systemName: "text.alignleft")
+        case .image: return UIImage(systemName: "photo")
+        }
+    }
+
+    var kind: String? {
+        switch self {
+        case .all: return nil
+        case .text: return "text"
+        case .image: return "image"
+        }
+    }
+}
+
+private enum GallerySource {
+    case history(HistoryFilter)
+    case snippets(SnippetCollection?)
+}
+
 final class KeyboardViewController: UIInputViewController {
     private let writableStore = ClipboardStore()
     private let readOnlyStore = ClipboardStore(readOnly: true)
     private let capture = ClipboardCapture()
-    private let list = UITableView(frame: .zero, style: .plain)
-    private let filters = UISegmentedControl(items: ["全部", "文本", "图片"])
-    private let modeButton = UIButton(type: .system)
+    private let gallery = UICollectionView(frame: .zero, collectionViewLayout: UICollectionViewFlowLayout())
+    private let sourceMenu = UIButton(type: .system)
+    private var source = GallerySource.history(.all)
     private let globe = UIButton(type: .system)
     private let status = UILabel()
+    private let empty = UILabel()
     private let newItems = UIButton(type: .system)
-    private let typing = UIStackView()
-    private let pasteHolder = UIStackView()
-    private var items: [Clip] = []
+    private var items: [GalleryItem] = []
     private var cursor: Int64?
     private var pagePending = false
     private var pageGeneration = 0
     private var visible = false
-    private var typingMode = false
-    private var alternateKeys = false
-    private var shifted = false
     private var saving = false
     private var captureEpoch: Int64?
     private var captureTimer: Task<Void, Never>?
     private var pendingCapture = false
     private var loadedVersion: Int64?
     private var loadedFullAccess: Bool?
-    private var imageExportEnabled: Bool {
-        hasFullAccess && (
-            Bundle.main.object(forInfoDictionaryKey: "ClipHistoryKeyboardImageExport") as? String == "YES"
-        )
-    }
 
     private var store: ClipboardStore { hasFullAccess ? writableStore : readOnlyStore }
-
-    private var kind: String? {
-        switch filters.selectedSegmentIndex {
-        case 1: return "text"
-        case 2: return "image"
-        default: return nil
-        }
+    private var imageExportEnabled: Bool {
+        hasFullAccess && Bundle.main.object(forInfoDictionaryKey: "ClipHistoryKeyboardImageExport") as? String == "YES"
     }
 
     override func viewDidLoad() {
         super.viewDidLoad()
         view.backgroundColor = .secondarySystemBackground
 
-        filters.selectedSegmentIndex = 0
-        filters.accessibilityLabel = "剪贴历史筛选"
-        filters.addTarget(self, action: #selector(filterChanged), for: .valueChanged)
-        modeButton.setTitle("键盘", for: .normal)
-        modeButton.addTarget(self, action: #selector(toggleMode), for: .touchUpInside)
-        modeButton.setContentCompressionResistancePriority(.required, for: .horizontal)
-        modeButton.accessibilityHint = "切换到基础字符键盘"
+        updateMenu()
+        let top = UIView()
+        sourceMenu.translatesAutoresizingMaskIntoConstraints = false
+        top.addSubview(sourceMenu)
+        NSLayoutConstraint.activate([
+            top.heightAnchor.constraint(equalToConstant: 40),
+            sourceMenu.centerXAnchor.constraint(equalTo: top.centerXAnchor),
+            sourceMenu.topAnchor.constraint(equalTo: top.topAnchor),
+            sourceMenu.bottomAnchor.constraint(equalTo: top.bottomAnchor),
+            sourceMenu.widthAnchor.constraint(equalTo: top.widthAnchor, multiplier: 0.5)
+        ])
 
-        globe.setImage(UIImage(systemName: "globe"), for: .normal)
-        globe.accessibilityLabel = "切换输入法"
-        globe.addTarget(self, action: #selector(handleInputModeList(from:with:)), for: .allTouchEvents)
-        globe.widthAnchor.constraint(equalToConstant: 36).isActive = true
+        let layout = gallery.collectionViewLayout as! UICollectionViewFlowLayout
+        layout.scrollDirection = .horizontal
+        layout.minimumLineSpacing = 9
+        gallery.backgroundColor = .clear
+        gallery.alwaysBounceHorizontal = true
+        gallery.showsHorizontalScrollIndicator = false
+        gallery.delegate = self
+        gallery.dataSource = self
+        gallery.register(ClipboardGalleryCard.self, forCellWithReuseIdentifier: ClipboardGalleryCard.identifier)
+        gallery.accessibilityLabel = "剪贴板卡片"
 
-        let toolbar = UIStackView(arrangedSubviews: [filters, modeButton, globe])
-        toolbar.alignment = .center
-        toolbar.spacing = 8
-
-        list.backgroundColor = .clear
-        list.delegate = self
-        list.dataSource = self
-        list.rowHeight = 46
-        list.register(KeyboardHistoryCell.self, forCellReuseIdentifier: KeyboardHistoryCell.identifier)
-        list.accessibilityLabel = "剪贴历史"
-
-        typing.axis = .vertical
-        typing.spacing = 4
-        typing.distribution = .fillEqually
-        typing.isHidden = true
-        buildTypingKeys()
+        empty.textAlignment = .center
+        empty.font = .preferredFont(forTextStyle: .subheadline)
+        empty.textColor = .secondaryLabel
+        empty.numberOfLines = 2
+        gallery.backgroundView = empty
+        empty.isHidden = true
 
         status.font = .preferredFont(forTextStyle: .caption1)
-        status.adjustsFontForContentSizeCategory = true
         status.textColor = .secondaryLabel
         status.numberOfLines = 2
         status.isHidden = true
-
         newItems.setTitle("显示新条目", for: .normal)
+        newItems.titleLabel?.font = .preferredFont(forTextStyle: .caption1)
         newItems.addTarget(self, action: #selector(filterChanged), for: .touchUpInside)
         newItems.isHidden = true
 
-        let paste = PasteReceiver { [weak self] providers in
-            self?.save(providers)
-        }
-        pasteHolder.addArrangedSubview(paste)
-        pasteHolder.axis = .vertical
-        pasteHolder.alignment = .leading
-        NSLayoutConstraint.activate([
-            paste.widthAnchor.constraint(equalToConstant: 100),
-            paste.heightAnchor.constraint(equalToConstant: 32)
-        ])
+        let space = key("空格") { [weak self] in self?.textDocumentProxy.insertText(" ") }
+        let delete = key("删除", icon: "delete.left") { [weak self] in self?.textDocumentProxy.deleteBackward() }
+        let enter = key("回车", icon: "return", accent: true) { [weak self] in self?.textDocumentProxy.insertText("\n") }
+        globe.setImage(UIImage(systemName: "globe"), for: .normal)
+        globe.accessibilityLabel = "切换输入法"
+        globe.tintColor = .label
+        globe.addTarget(self, action: #selector(handleInputModeList(from:with:)), for: .allTouchEvents)
+        let globeWidth = globe.widthAnchor.constraint(equalToConstant: 36)
+        globeWidth.priority = .defaultHigh
+        globeWidth.isActive = true
+        globe.isHidden = !needsInputModeSwitchKey
+        delete.widthAnchor.constraint(equalToConstant: 52).isActive = true
+        enter.widthAnchor.constraint(equalToConstant: 65).isActive = true
+        let keys = UIStackView(arrangedSubviews: [globe, space, delete, enter])
+        keys.spacing = 7
+        keys.heightAnchor.constraint(equalToConstant: 44).isActive = true
 
-        let stack = UIStackView(arrangedSubviews: [toolbar, status, newItems, list, pasteHolder, typing])
-        stack.axis = .vertical
-        stack.spacing = 4
-        stack.translatesAutoresizingMaskIntoConstraints = false
-        view.addSubview(stack)
+        let body = UIStackView(arrangedSubviews: [top, status, newItems, gallery, keys])
+        body.axis = .vertical
+        body.spacing = 7
+        body.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(body)
         NSLayoutConstraint.activate([
-            stack.topAnchor.constraint(equalTo: view.topAnchor, constant: 5),
-            stack.bottomAnchor.constraint(equalTo: view.bottomAnchor, constant: -5),
-            stack.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 8),
-            stack.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -8)
+            body.topAnchor.constraint(equalTo: view.topAnchor, constant: 6),
+            body.bottomAnchor.constraint(equalTo: view.bottomAnchor, constant: -6),
+            body.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 10),
+            body.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -10)
         ])
+        let height = view.heightAnchor.constraint(equalToConstant: 260)
+        height.priority = .defaultHigh
+        height.isActive = true
+
         NotificationCenter.default.addObserver(
             self, selector: #selector(pasteboardChanged), name: UIPasteboard.changedNotification, object: nil
         )
-
-        let height = view.heightAnchor.constraint(equalToConstant: 246)
-        height.priority = .defaultHigh
-        height.isActive = true
-    }
-
-    override func viewWillAppear(_ animated: Bool) {
-        super.viewWillAppear(animated)
-        globe.isHidden = !needsInputModeSwitchKey
-        pasteHolder.isHidden = typingMode || !hasFullAccess
     }
 
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
         visible = true
-        refreshIfChanged()
-        pasteboardChanged()
+        if hasFullAccess {
+            ClipboardPermissionEvidence.sharedDefaults?.set(true, forKey: ClipboardPermissionEvidence.keyboardKey)
+        }
+        capture.beginPresentation()
+        Task {
+            if hasFullAccess { _ = try? await writableStore.maintainHistory() }
+            if case .snippets(let selected?) = source,
+               let records = try? await store.collections().items,
+               case .snippets(let current?) = source, current.id == selected.id, visible {
+                source = .snippets(records.first { $0.id == selected.id })
+                updateMenu()
+            }
+            guard visible else { return }
+            refreshIfChanged()
+            pasteboardChanged()
+        }
+        updateRelativeTimes()
     }
 
     override func viewWillDisappear(_ animated: Bool) {
@@ -136,9 +174,83 @@ final class KeyboardViewController: UIInputViewController {
         captureTimer?.cancel()
     }
 
+    private func updateRelativeTimes() {
+        for case let card as ClipboardGalleryCard in gallery.visibleCells {
+            card.updateRelativeTime()
+        }
+    }
+
     override func viewWillLayoutSubviews() {
         super.viewWillLayoutSubviews()
         globe.isHidden = !needsInputModeSwitchKey
+    }
+
+    private func updateMenu() {
+        let activeFilter: HistoryFilter?
+        let activeCollection: SnippetCollection?
+        let title: String
+        let icon: UIImage?
+        switch source {
+        case .history(let filter):
+            activeFilter = filter
+            activeCollection = nil
+            title = filter == .all ? "历史" : "历史 · \(filter.title)"
+            icon = filter.image ?? UIImage(systemName: "clock.arrow.circlepath")
+        case .snippets(let collection):
+            activeFilter = nil
+            activeCollection = collection
+            title = collection?.name ?? "集合"
+            icon = CollectionIcon.image(collection?.icon ?? "folder")
+        }
+
+        var configuration = UIButton.Configuration.plain()
+        configuration.title = title + "  ⌄"
+        configuration.image = icon
+        configuration.imagePadding = 6
+        configuration.preferredSymbolConfigurationForImage = UIImage.SymbolConfiguration(pointSize: 15)
+        configuration.cornerStyle = .medium
+        configuration.background.backgroundColor = .clear
+        configuration.baseForegroundColor = .label
+        sourceMenu.configuration = configuration
+        sourceMenu.configurationUpdateHandler = { button in
+            guard var configuration = button.configuration else { return }
+            configuration.background.backgroundColor = button.isHighlighted ? .tertiarySystemFill : .clear
+            button.configuration = configuration
+        }
+        sourceMenu.titleLabel?.lineBreakMode = .byTruncatingTail
+        sourceMenu.accessibilityLabel = title
+        sourceMenu.showsMenuAsPrimaryAction = true
+
+        let history = UIMenu(title: "历史", image: UIImage(systemName: "clock.arrow.circlepath"),
+                             children: HistoryFilter.allCases.map { filter in
+            UIAction(title: filter.title, image: filter.image, state: activeFilter == filter ? .on : .off) { [weak self] _ in
+                self?.select(.history(filter))
+            }
+        })
+        let collections = UIMenu(title: "集合", image: UIImage(systemName: "folder"), children: [
+            UIDeferredMenuElement.uncached { [weak self] complete in
+                Task { @MainActor [weak self] in
+                    guard let self else { complete([]); return }
+                    let all = UIAction(title: "全部", state: activeFilter == nil && activeCollection == nil ? .on : .off) { [weak self] _ in
+                        self?.select(.snippets(nil))
+                    }
+                    let records = (try? await self.store.collections().items) ?? []
+                    complete([all] + records.map { collection in
+                        UIAction(title: collection.name, image: CollectionIcon.image(collection.icon),
+                                 state: activeCollection?.id == collection.id ? .on : .off) { [weak self] _ in
+                            self?.select(.snippets(collection))
+                        }
+                    })
+                }
+            }
+        ])
+        sourceMenu.menu = UIMenu(children: [history, collections])
+    }
+
+    private func select(_ source: GallerySource) {
+        self.source = source
+        updateMenu()
+        filterChanged()
     }
 
     @objc private func pasteboardChanged() {
@@ -162,8 +274,15 @@ final class KeyboardViewController: UIInputViewController {
             pendingCapture = true
             return
         }
-        guard let attempt = capture.currentAttempt() else { return }
-        save(attempt.providers, revision: attempt.revision, epoch: state.epoch)
+        do {
+            guard let attempt = try capture.currentAttempt() else { return }
+            save(attempt.providers, revision: attempt.revision, epoch: state.epoch)
+        } catch {
+            if (error as? ClipboardFailure)?.code == "pasteUnavailable" {
+                ClipboardPermissionEvidence.sharedDefaults?.set(false, forKey: ClipboardPermissionEvidence.pasteKey)
+            }
+            showStatus("无法自动读取剪贴板。请在 Clip History 的系统设置中允许从其他 App 粘贴。")
+        }
     }
 
     private func save(_ providers: [NSItemProvider], revision: Int? = nil, epoch: Int64? = nil) {
@@ -179,7 +298,12 @@ final class KeyboardViewController: UIInputViewController {
         Task {
             let result = await batch.run()
             saving = false
-            if let revision, result.failed == 0 { capture.markCommitted(revision) }
+            if let revision, result.failed == 0 {
+                capture.markCommitted(revision)
+                if result.version != nil {
+                    ClipboardPermissionEvidence.sharedDefaults?.set(true, forKey: ClipboardPermissionEvidence.pasteKey)
+                }
+            }
             if pendingCapture {
                 pendingCapture = false
                 pasteboardChanged()
@@ -206,7 +330,7 @@ final class KeyboardViewController: UIInputViewController {
     }
 
     private func showChangedHistory() {
-        if list.contentOffset.y > 32 && !typingMode {
+        if gallery.contentOffset.x > 32 {
             newItems.isHidden = false
         } else {
             refresh()
@@ -220,8 +344,9 @@ final class KeyboardViewController: UIInputViewController {
         loadedFullAccess = hasFullAccess
         items.removeAll(keepingCapacity: true)
         cursor = nil
-        list.reloadData()
-        list.setContentOffset(.zero, animated: false)
+        empty.isHidden = true
+        gallery.reloadData()
+        gallery.setContentOffset(.zero, animated: false)
         newItems.isHidden = true
         loadPage()
     }
@@ -229,37 +354,50 @@ final class KeyboardViewController: UIInputViewController {
     private func loadPage() {
         guard !pagePending else { return }
         pagePending = true
-        let currentGeneration = pageGeneration
+        let generation = pageGeneration
         let before = cursor
         let store = self.store
-        let kind = self.kind
+        let source = self.source
 
         Task {
             do {
-                let page = try await store.list(kind: kind, before: before)
-                guard currentGeneration == pageGeneration else { return }
-                pagePending = false
-                cursor = page.nextCursor
-                if before == nil {
-                    loadedVersion = page.version
-                    items = page.items
-                    list.reloadData()
-                    if items.isEmpty && status.isHidden { showStatus("还没有可显示的历史。") }
-                    if !items.isEmpty && status.text == "还没有可显示的历史。" { showStatus(nil) }
-                    return
+                let records: [GalleryItem]
+                let next: Int64?
+                let version: Int64
+                let emptyMessage: String
+                switch source {
+                case .snippets(let collection):
+                    emptyMessage = collection == nil ? "在 Clip History 主 App 添加常用文字" : "这个集合还没有内容"
+                    let page = try await store.snippets(before: before, collection: collection?.id)
+                    records = page.items.map(GalleryItem.snippet)
+                    next = page.nextCursor
+                    version = page.version
+                case .history(let filter):
+                    emptyMessage = "还没有可显示的历史"
+                    let page = try await store.list(kind: filter.kind, before: before)
+                    records = page.items.map(GalleryItem.history)
+                    next = page.nextCursor
+                    version = page.version
                 }
-                let start = items.count
-                items.append(contentsOf: page.items)
-                list.insertRows(at: (start..<items.count).map { IndexPath(row: $0, section: 0) }, with: .none)
+                guard generation == pageGeneration else { return }
+                pagePending = false
+                if before == nil {
+                    loadedVersion = version
+                    items = records
+                    gallery.reloadData()
+                } else {
+                    let start = items.count
+                    items.append(contentsOf: records)
+                    gallery.insertItems(at: (start..<items.count).map { IndexPath(item: $0, section: 0) })
+                }
+                cursor = next
+                empty.text = emptyMessage
+                empty.isHidden = !items.isEmpty
             } catch {
-                guard currentGeneration == pageGeneration else { return }
+                guard generation == pageGeneration else { return }
                 pagePending = false
                 cursor = nil
-                if before == nil, !hasFullAccess {
-                    showStatus("可在“键盘”模式输入，或从主 App 和分享菜单保存。")
-                } else {
-                    showStatus("暂时无法打开历史，请稍后再试。")
-                }
+                showStatus("暂时无法读取内容。")
             }
         }
     }
@@ -269,171 +407,101 @@ final class KeyboardViewController: UIInputViewController {
         refresh()
     }
 
-    @objc private func toggleMode() {
-        typingMode.toggle()
-        typing.isHidden = !typingMode
-        list.isHidden = typingMode
-        pasteHolder.isHidden = typingMode || !hasFullAccess
-        newItems.isHidden = true
-        filters.isHidden = typingMode
-        modeButton.setTitle(typingMode ? "历史" : "键盘", for: .normal)
-        modeButton.accessibilityHint = typingMode ? "切换到剪贴历史" : "切换到基础字符键盘"
-        showStatus(nil)
-        if !typingMode { refresh() }
-    }
-
     private func showStatus(_ message: String?) {
         status.text = message
-        status.isHidden = message == nil || typingMode
+        status.isHidden = message == nil
     }
 
-    private func buildTypingKeys() {
-        for row in typing.arrangedSubviews { row.removeFromSuperview() }
-        let letterRows = ["qwertyuiop", "asdfghjkl", "zxcvbnm"]
-        let symbolRows = ["1234567890", "@#$%&-+()", ".,?!'/:\\"]
-        for characters in alternateKeys ? symbolRows : letterRows {
-            let row = characters.map { character in
-                let text = shifted && !alternateKeys ? String(character).uppercased() : String(character)
-                return key(text) { [weak self] in
-                    guard let self else { return }
-                    textDocumentProxy.insertText(text)
-                    if shifted && !alternateKeys {
-                        shifted = false
-                        buildTypingKeys()
-                    }
-                }
-            }
-            typing.addArrangedSubview(makeRow(row))
+    private func key(_ title: String, icon: String? = nil, accent: Bool = false, action: @escaping () -> Void) -> UIButton {
+        var configuration = UIButton.Configuration.filled()
+        configuration.baseBackgroundColor = accent ? .systemBlue : .systemBackground
+        configuration.baseForegroundColor = accent ? .white : .label
+        configuration.cornerStyle = .medium
+        if let icon {
+            configuration.image = UIImage(systemName: icon)
+        } else {
+            configuration.title = title
         }
-
-        typing.addArrangedSubview(makeRow([
-            key(alternateKeys ? "ABC" : "123", label: "切换数字与字母") { [weak self] in
-                guard let self else { return }
-                alternateKeys.toggle()
-                buildTypingKeys()
-            },
-            key("⇧", label: "切换大小写") { [weak self] in
-                guard let self, !alternateKeys else { return }
-                shifted.toggle()
-                buildTypingKeys()
-            },
-            key("空格") { [weak self] in self?.textDocumentProxy.insertText(" ") },
-            key("⌫", label: "删除") { [weak self] in self?.textDocumentProxy.deleteBackward() },
-            key("回车") { [weak self] in self?.textDocumentProxy.insertText("\n") }
-        ]))
-    }
-
-    private func key(_ title: String, label: String? = nil, action: @escaping () -> Void) -> UIButton {
-        let button = UIButton(type: .system)
-        button.setTitle(title, for: .normal)
-        button.accessibilityLabel = label ?? title
-        button.backgroundColor = .systemBackground
-        button.layer.cornerRadius = 5
-        button.addAction(UIAction { _ in action() }, for: .touchUpInside)
+        let button = UIButton(configuration: configuration, primaryAction: UIAction { _ in action() })
+        button.accessibilityLabel = title
         return button
-    }
-
-    private func makeRow(_ buttons: [UIButton]) -> UIStackView {
-        let row = UIStackView(arrangedSubviews: buttons)
-        row.spacing = 4
-        row.distribution = .fillEqually
-        return row
     }
 }
 
-extension KeyboardViewController: UITableViewDelegate, UITableViewDataSource {
-    func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int {
+extension KeyboardViewController: UICollectionViewDataSource, UICollectionViewDelegateFlowLayout {
+    func collectionView(_ collectionView: UICollectionView, numberOfItemsInSection section: Int) -> Int {
         items.count
     }
 
-    func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
-        guard let cell = tableView.dequeueReusableCell(withIdentifier: KeyboardHistoryCell.identifier, for: indexPath)
-            as? KeyboardHistoryCell else { return UITableViewCell() }
-        cell.configure(items[indexPath.row], store: store, imageExportEnabled: imageExportEnabled)
-        return cell
+    func collectionView(_ collectionView: UICollectionView, cellForItemAt indexPath: IndexPath) -> UICollectionViewCell {
+        let card = collectionView.dequeueReusableCell(withReuseIdentifier: ClipboardGalleryCard.identifier, for: indexPath)
+            as! ClipboardGalleryCard
+        switch items[indexPath.item] {
+        case .history(let clip):
+            card.configure(clip, store: store)
+        case .snippet(let snippet):
+            if snippet.kind == "image" {
+                card.showImage(snippet.id, title: snippet.title, store: store, snippet: true)
+            } else {
+                card.showText(snippet.preview, title: snippet.title)
+            }
+        }
+        return card
     }
 
-    func tableView(_ tableView: UITableView, willDisplay cell: UITableViewCell, forRowAt indexPath: IndexPath) {
-        if indexPath.row + 5 >= items.count, cursor != nil { loadPage() }
+    func collectionView(_ collectionView: UICollectionView, layout collectionViewLayout: UICollectionViewLayout,
+                        sizeForItemAt indexPath: IndexPath) -> CGSize {
+        CGSize(width: min(150, max(112, collectionView.bounds.width * 0.39)),
+               height: max(1, collectionView.bounds.height))
     }
 
-    func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {
-        tableView.deselectRow(at: indexPath, animated: true)
-        let row = items[indexPath.row]
+    func collectionView(_ collectionView: UICollectionView, willDisplay cell: UICollectionViewCell, forItemAt indexPath: IndexPath) {
+        if indexPath.item + 5 >= items.count, cursor != nil { loadPage() }
+    }
+
+    func collectionView(_ collectionView: UICollectionView, didSelectItemAt indexPath: IndexPath) {
+        collectionView.deselectItem(at: indexPath, animated: true)
+        let item = items[indexPath.item]
         let document = textDocumentProxy.documentIdentifier
         let store = self.store
         Task {
             do {
-                let clip = try await store.detail(row.id)
-                guard visible else { return }
-                if let text = clip.text {
-                    guard textDocumentProxy.documentIdentifier == document else { return }
-                    textDocumentProxy.insertText(text)
-                } else if imageExportEnabled {
-                    try await ClipboardTransfer.copy(clip, store: store, maxBytes: ClipboardTransfer.keyboardImageLimit)
-                    if visible { showStatus("图片已复制，在输入处选择粘贴。") }
-                } else {
-                    showStatus("请在 ClipHistory 主 App 中复制该图片。")
+                let text: String
+                switch item {
+                case .snippet(let entry):
+                    let snippet = try await store.snippet(entry.id)
+                    if snippet.kind == "image" {
+                        guard canCopyImage(to: document) else { return }
+                        try await ClipboardTransfer.copy(snippet, store: store, maxBytes: ClipboardTransfer.keyboardImageLimit)
+                        if visible { showStatus("图片已复制，在输入处选择粘贴。") }
+                        return
+                    }
+                    text = snippet.text
+                case .history(let entry):
+                    let clip = try await store.detail(entry.id)
+                    if let body = clip.text {
+                        text = body
+                    } else {
+                        guard canCopyImage(to: document) else { return }
+                        try await ClipboardTransfer.copy(clip, store: store, maxBytes: ClipboardTransfer.keyboardImageLimit)
+                        if visible { showStatus("图片已复制，在输入处选择粘贴。") }
+                        return
+                    }
                 }
+                guard visible, textDocumentProxy.documentIdentifier == document else { return }
+                textDocumentProxy.insertText(text)
             } catch {
-                showStatus(row.kind == "image" ? "请在 ClipHistory 主 App 中复制该图片。" : "该条目暂无法使用。")
+                if visible { showStatus(error.localizedDescription) }
             }
         }
     }
-}
 
-private final class KeyboardHistoryCell: UITableViewCell {
-    static let identifier = "ClipboardHistory"
-    private let glyph = UIImageView()
-    private let title = UILabel()
-    private var imageTask: Task<Void, Never>?
-
-    override init(style: UITableViewCell.CellStyle, reuseIdentifier: String?) {
-        super.init(style: style, reuseIdentifier: reuseIdentifier)
-        backgroundColor = .clear
-        glyph.contentMode = .scaleAspectFit
-        glyph.tintColor = .secondaryLabel
-        glyph.clipsToBounds = true
-        title.font = .preferredFont(forTextStyle: .body)
-        title.adjustsFontForContentSizeCategory = true
-        title.lineBreakMode = .byTruncatingTail
-
-        let stack = UIStackView(arrangedSubviews: [glyph, title])
-        stack.alignment = .center
-        stack.spacing = 8
-        stack.translatesAutoresizingMaskIntoConstraints = false
-        contentView.addSubview(stack)
-        NSLayoutConstraint.activate([
-            glyph.widthAnchor.constraint(equalToConstant: 30),
-            glyph.heightAnchor.constraint(equalToConstant: 32),
-            stack.leadingAnchor.constraint(equalTo: contentView.leadingAnchor, constant: 4),
-            stack.trailingAnchor.constraint(equalTo: contentView.trailingAnchor, constant: -4),
-            stack.centerYAnchor.constraint(equalTo: contentView.centerYAnchor)
-        ])
-        isAccessibilityElement = true
-        accessibilityTraits = .button
-    }
-
-    required init?(coder: NSCoder) { nil }
-
-    override func prepareForReuse() {
-        super.prepareForReuse()
-        imageTask?.cancel()
-        imageTask = nil
-        glyph.image = nil
-    }
-
-    func configure(_ clip: Clip, store: ClipboardStore, imageExportEnabled: Bool) {
-        imageTask?.cancel()
-        let isImage = clip.kind == "image"
-        title.text = isImage ? (imageExportEnabled ? "复制图片" : "图片") : clip.preview
-        accessibilityLabel = title.text
-        glyph.image = UIImage(systemName: isImage ? "photo" : "text.alignleft")
-        guard isImage else { return }
-        imageTask = Task { [weak self] in
-            guard let image = try? await ClipboardTransfer.preview(clip.id, store: store, thumbnail: true),
-                  !Task.isCancelled else { return }
-            self?.glyph.image = UIImage(cgImage: image)
+    private func canCopyImage(to document: UUID) -> Bool {
+        guard visible, textDocumentProxy.documentIdentifier == document else { return false }
+        guard imageExportEnabled else {
+            showStatus("请在主 App 中复制该图片。")
+            return false
         }
+        return true
     }
 }

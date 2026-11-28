@@ -1,0 +1,198 @@
+{
+  "name": "AppIcon",
+  "canvas": 1024,
+  "target_platforms": [
+    "iOS"
+  ],
+  "deliverable_type": "icon-composer-package",
+  "brief": "An original ClipHistory app icon. A folded muted mauve text clipping sits in front of a rotated lavender clipping on porcelain. The supplied Dock screenshot guides style only: simple frontal silhouettes and restrained color on a light background.",
+  "semantic_icon_design": {
+    "version": "semantic-icon-design/v0.1",
+    "route": "direct-authored-package",
+    "app_context": {
+      "app_name": "ClipHistory",
+      "category": "clipboard utility",
+      "job_to_be_done": "revisit and organize copied snippets"
+    },
+    "style": {
+      "direction": "colored paper on porcelain",
+      "svg_convertibility": "high"
+    },
+    "icon_intent": {
+      "metaphor": "two saved clippings, the newest in front",
+      "small_size_readability": "preserve the off-axis rear edge and folded corner at 64 px"
+    },
+    "layering_policy": {
+      "negative_space_strategy": "opaque filled shapes",
+      "cutouts_are_layers": true
+    },
+    "canvas": {
+      "size": 1024,
+      "alignment": "optically centered"
+    },
+    "background": {
+      "type": "linear-gradient",
+      "gradient_stops": [
+        "#FFFFFF",
+        "#EBE9F3"
+      ]
+    },
+    "layers": [
+      {
+        "id": "archived-clipping",
+        "order": 1,
+        "role": "archived clipping",
+        "format_target": "svg"
+      },
+      {
+        "id": "current-clipping",
+        "order": 2,
+        "role": "current clipping",
+        "format_target": "svg"
+      },
+      {
+        "id": "folded-corner",
+        "order": 3,
+        "role": "folded corner",
+        "format_target": "svg"
+      },
+      {
+        "id": "snippet-lines",
+        "order": 4,
+        "role": "snippet lines",
+        "format_target": "svg"
+      }
+    ]
+  },
+  "fill": {
+    "linear-gradient": [
+      "extended-srgb:1.00000,1.00000,1.00000,1.00000",
+      "extended-srgb:0.92157,0.91373,0.95294,1.00000"
+    ],
+    "orientation": {
+      "start": {
+        "x": 0.5,
+        "y": 1
+      },
+      "stop": {
+        "x": 0.5,
+        "y": 0
+      }
+    }
+  },
+  "composer": {
+    "color_space": "display-p3",
+    "group": {
+      "lighting": "individual",
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0.38
+      }
+    }
+  },
+  "layers": [
+    {
+      "name": "background",
+      "defs": "<linearGradient id=\"porcelain\" x1=\"0%\" y1=\"0%\" x2=\"0%\" y2=\"100%\"><stop stop-color=\"#FFFFFF\"/><stop offset=\"1\" stop-color=\"#EBE9F3\"/></linearGradient>",
+      "svg": "<rect width=\"1024\" height=\"1024\" fill=\"url(#porcelain)\"/>",
+      "composer": {
+        "include": false
+      }
+    },
+    {
+      "name": "archived clipping",
+      "svg": "<path d=\"M331 274 L542 207 C581 195 621 217 633 256 L746 609 C758 648 736 688 697 700 L420 789 C381 801 341 779 329 740 L216 387 C204 348 226 308 265 296 Z\" fill=\"#BDB3D7\"/>",
+      "composer": {
+        "format": "svg",
+        "glass": true,
+        "fill-specializations": [
+          {
+            "appearance": "dark",
+            "value": {
+              "solid": "extended-srgb:0.44314,0.38039,0.80784,1.00000"
+            }
+          },
+          {
+            "appearance": "tinted",
+            "value": {
+              "solid": "extended-srgb:0.58431,0.58431,0.58431,1.00000"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "current clipping",
+      "svg": "<path d=\"M414 275 H622 C643 275 658 282 673 297 L767 391 C782 406 790 426 790 447 V738 C790 781 755 816 712 816 H414 C371 816 336 781 336 738 V353 C336 310 371 275 414 275 Z\" fill=\"#8D82B1\"/>",
+      "composer": {
+        "format": "svg",
+        "glass": true,
+        "fill-specializations": [
+          {
+            "appearance": "dark",
+            "value": {
+              "solid": "extended-srgb:0.39608,0.31765,0.88235,1.00000"
+            }
+          },
+          {
+            "appearance": "tinted",
+            "value": {
+              "solid": "extended-srgb:0.26667,0.26667,0.26667,1.00000"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "folded corner",
+      "svg": "<path d=\"M627 275 C645 276 660 284 673 297 L767 391 C775 399 781 408 785 419 H678 C650 419 627 396 627 368 Z\" fill=\"#D9D1E9\"/>",
+      "composer": {
+        "format": "svg",
+        "glass": false,
+        "fill-specializations": [
+          {
+            "appearance": "dark",
+            "value": {
+              "solid": "extended-srgb:0.78824,0.72941,1.00000,1.00000"
+            }
+          },
+          {
+            "appearance": "tinted",
+            "value": {
+              "solid": "extended-srgb:0.72549,0.72549,0.72549,1.00000"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "snippet lines",
+      "svg": "<path d=\"M459 501 H665 A18 18 0 0 1 665 537 H459 A18 18 0 0 1 459 501 Z M459 594 H590 A18 18 0 0 1 590 630 H459 A18 18 0 0 1 459 594 Z\" fill=\"#FCFAFF\"/>",
+      "composer": {
+        "format": "svg",
+        "glass": false,
+        "fill-specializations": [
+          {
+            "appearance": "dark",
+            "value": {
+              "solid": "extended-srgb:1.00000,1.00000,1.00000,1.00000"
+            }
+          },
+          {
+            "appearance": "tinted",
+            "value": {
+              "solid": "extended-srgb:0.93725,0.93725,0.93725,1.00000"
+            }
+          }
+        ]
+      }
+    }
+  ],
+  "semantic_review": {
+    "status": "exact-enough",
+    "identity_risk": "low",
+    "basis": "Original clipboard-history artwork. The Dock screenshot informed composition and restraint only.",
+    "route": "semantic-svg",
+    "notes": "Use separate, flat vectors for the back clipping, front clipping, folded corner and snippet lines. Apple applies the material and appearance changes."
+  }
+}

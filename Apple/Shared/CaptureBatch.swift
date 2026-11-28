@@ -83,6 +83,11 @@ final class CaptureBatch {
 
 @MainActor
 final class ClipboardCapture {
+    private static let pasteUnavailable = ClipboardFailure(
+        code: "pasteUnavailable",
+        message: "自动读取未获准。请在系统设置的 Clip History 中允许「从其他 App 粘贴」，或点「粘贴」保存。"
+    )
+
     struct Attempt {
         let revision: Int
         let providers: [NSItemProvider]
@@ -96,20 +101,33 @@ final class ClipboardCapture {
         committedRevision = nil
     }
 
-    func currentAttempt() -> Attempt? {
-        let pasteboard = UIPasteboard.general
+    func beginPresentation() {
+        attemptedRevision = nil
+    }
+
+    func currentAttempt(from pasteboard: UIPasteboard = .general) throws -> Attempt? {
         let revision = pasteboard.changeCount
         guard attemptedRevision != revision, committedRevision != revision else { return nil }
         attemptedRevision = revision
-        let providers = pasteboard.itemProviders
+        let types = pasteboard.types
+        guard !types.contains(ClipboardTransfer.localExportType) else { return nil }
+        let providers: [NSItemProvider]
+        if pasteboard.numberOfItems == 1, pasteboard.hasImages,
+           let type = ClipboardTransfer.imageType(in: types) {
+            guard let data = pasteboard.data(forPasteboardType: type) else { throw Self.pasteUnavailable }
+            providers = [ClipboardTransfer.imageProvider(data, type: type)]
+        } else if pasteboard.numberOfItems == 1, pasteboard.hasStrings, !pasteboard.hasImages {
+            // Read through UIKit while this UI is active so iOS can resolve paste access.
+            guard let text = pasteboard.string else { throw Self.pasteUnavailable }
+            providers = [NSItemProvider(object: text as NSString)]
+        } else {
+            providers = pasteboard.itemProviders
+        }
         guard revision == pasteboard.changeCount else {
             attemptedRevision = nil
             return nil
         }
-        guard !providers.contains(where: {
-            $0.hasItemConformingToTypeIdentifier(ClipboardTransfer.localExportType)
-        }) else { return nil }
-        return Attempt(revision: revision, providers: providers)
+        return providers.isEmpty ? nil : Attempt(revision: revision, providers: providers)
     }
 
     func markCommitted(_ revision: Int) {
