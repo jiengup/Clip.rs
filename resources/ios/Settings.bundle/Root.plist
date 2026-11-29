@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>PreferenceSpecifiers</key>
+	<array>
+		<dict>
+			<key>Type</key>
+			<string>PSGroupSpecifier</string>
+			<key>Title</key>
+			<string>权限</string>
+			<key>FooterText</key>
+			<string>打开本页的「键盘」，启用 Clip.rs 和「允许完全访问」。</string>
+		</dict>
+		<dict>
+			<key>Type</key>
+			<string>PSTitleValueSpecifier</string>
+			<key>Title</key>
+			<string>键盘完全访问</string>
+			<key>Key</key>
+			<string>keyboardAccessLocation</string>
+			<key>DefaultValue</key>
+			<string>在「键盘」中管理</string>
+		</dict>
+	</array>
+</dict>
+</plist>

@@ -12,7 +12,7 @@ case ${1:-simulator} in
         profile=dev
         binary_profile=debug
         bundle_id=dev.cliphistory.rust
-        app="$project_dir/DerivedData/ClipHistoryRust.app"
+        app="$project_dir/DerivedData/Clip.rs-Simulator.app"
         ;;
     device)
         platform=iphoneos
@@ -21,7 +21,7 @@ case ${1:-simulator} in
         profile=release
         binary_profile=release
         bundle_id=${CLIP_HISTORY_BUNDLE_ID:-dev.cliphistory.app}
-        app="$project_dir/DerivedData/ClipHistoryDevice.app"
+        app="$project_dir/DerivedData/Clip.rs.app"
         ;;
     *)
         echo "Usage: $0 [simulator|device]" >&2
@@ -31,20 +31,19 @@ esac
 
 SDKROOT="$(xcrun --sdk "$platform" --show-sdk-path)" \
     IPHONEOS_DEPLOYMENT_TARGET=17.0 \
-    CARGO_TARGET_DIR="$project_dir/RustApp/target" \
-    cargo build --manifest-path RustApp/Cargo.toml --locked --target "$target" --profile "$profile"
+    CARGO_TARGET_DIR="$project_dir/crates/target" \
+    cargo build --manifest-path crates/Cargo.toml --package clip-history-app --locked --target "$target" --profile "$profile"
 
-binaries="$project_dir/RustApp/target/$target/$binary_profile"
+binaries="$project_dir/crates/target/$target/$binary_profile"
 mkdir -p "$app/PlugIns/Keyboard.appex" "$app/PlugIns/SaveAction.appex"
 cp "$binaries/clip-history-app" "$app/ClipHistoryRust"
 cp "$binaries/keyboard" "$app/PlugIns/Keyboard.appex/keyboard"
 cp "$binaries/share" "$app/PlugIns/SaveAction.appex/share"
-cp -R Apple/App/Settings.bundle "$app/"
-rm -rf "$app/nsh"
+cp -R resources/ios/Settings.bundle "$app/"
 
 icon_info=$(mktemp "$project_dir/DerivedData/cliphistory-icons.XXXXXX")
 trap 'rm -f "$icon_info"' EXIT HUP INT TERM
-xcrun actool Apple/App/AppIcon.icon Apple/App/Assets.xcassets \
+xcrun actool resources/ios/AppIcon.icon resources/ios/Assets.xcassets \
     --compile "$app" --output-partial-info-plist "$icon_info" --app-icon AppIcon \
     --target-device iphone --minimum-deployment-target 17.0 --platform "$platform" \
     --bundle-identifier "$bundle_id" >&2
@@ -66,13 +65,13 @@ for source, path, suffix, extension in (
     ("Keyboard", app / "PlugIns/Keyboard.appex", ".keyboard", "键盘"),
     ("SaveAction", app / "PlugIns/SaveAction.appex", ".save" if device else ".share", "分享"),
 ):
-    info = plistlib.loads(Path("RustApp", source + ".plist").read_bytes())
+    info = plistlib.loads(Path("resources/ios", source + ".plist").read_bytes())
     info["CFBundleIdentifier"] = bundle_id + suffix
     info["CFBundleSupportedPlatforms"] = [platform]
     info["ClipHistoryAppGroup"] = group
     if device:
-        info["CFBundleDisplayName"] = "存到 Clip History" if extension == "分享" else "Clip History"
-        info["CFBundleName"] = "Clip History"
+        info["CFBundleDisplayName"] = "存到 Clip.rs" if extension == "分享" else "Clip.rs"
+        info["CFBundleName"] = "Clip.rs"
     if not extension:
         info.update(plistlib.loads(Path(icon_info).read_bytes()))
         info["UISupportedInterfaceOrientations"] = ["UIInterfaceOrientationPortrait"]
@@ -80,12 +79,12 @@ for source, path, suffix, extension in (
             info["ClipHistoryCloudContainer"] = container
             info["NSUbiquitousContainers"] = {container: {
                 "NSUbiquitousContainerIsDocumentScopePublic": True,
-                "NSUbiquitousContainerName": "Clip History",
+                "NSUbiquitousContainerName": "Clip.rs",
                 "NSUbiquitousContainerSupportedFolderLevels": "None",
             }}
             info["UTExportedTypeDeclarations"] = [{
                 "UTTypeIdentifier": bundle_id + ".replica",
-                "UTTypeDescription": "Clip History iCloud Replica",
+                "UTTypeDescription": "Clip.rs iCloud Replica",
                 "UTTypeConformsTo": ["public.data"],
                 "UTTypeTagSpecification": {"public.filename-extension": ["cliphistory"]},
             }]
@@ -98,13 +97,13 @@ if device:
         "com.apple.developer.ubiquity-container-identifiers": [container],
         "com.apple.developer.icloud-services": ["CloudDocuments"],
     }
-    (app.parent / "ClipHistoryDevice-App.entitlements").write_bytes(plistlib.dumps({**shared, **cloud}))
-    (app.parent / "ClipHistoryDevice-Extensions.entitlements").write_bytes(plistlib.dumps(shared))
+    (app.parent / "Clip.rs-App.entitlements").write_bytes(plistlib.dumps({**shared, **cloud}))
+    (app.parent / "Clip.rs-Extensions.entitlements").write_bytes(plistlib.dumps(shared))
 PYTHON
 
 if [ "$platform" = iphonesimulator ]; then
-    codesign --force --sign - --entitlements RustApp/AppGroup.entitlements "$app/PlugIns/Keyboard.appex"
-    codesign --force --sign - --entitlements RustApp/AppGroup.entitlements "$app/PlugIns/SaveAction.appex"
-    codesign --force --sign - --entitlements RustApp/AppGroup.entitlements "$app"
+    codesign --force --sign - --entitlements resources/ios/AppGroup.entitlements "$app/PlugIns/Keyboard.appex"
+    codesign --force --sign - --entitlements resources/ios/AppGroup.entitlements "$app/PlugIns/SaveAction.appex"
+    codesign --force --sign - --entitlements resources/ios/AppGroup.entitlements "$app"
 fi
 printf '%s\n' "$app"
