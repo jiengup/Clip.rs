@@ -1,5 +1,5 @@
 use super::*;
-use nsh_base::{SheetEvent, alert_dialog, collapsible, sheet};
+use nsh_base::{SheetEvent, collapsible, sheet};
 
 const PERMISSIONS: [(&str, &str, &str, &str); 2] = [
     (
@@ -12,7 +12,7 @@ const PERMISSIONS: [(&str, &str, &str, &str); 2] = [
         "paste",
         "pasteFromOtherApps",
         "从其他 App 粘贴",
-        "系统设置 → App → Clip.rs → 从其他 App 粘贴，选择「允许」。",
+        "从其他 App 复制文本或图片后，点这里请求粘贴权限。",
     ),
 ];
 const SCOPES: [(&str, &str); 5] = [
@@ -38,8 +38,8 @@ impl Rule {
     }
     fn name(self) -> &'static str {
         match self {
-            Self::Records => "最多保留条数",
-            Self::Days => "最多保留天数",
+            Self::Records => tr("最多保留条数"),
+            Self::Days => tr("最多保留天数"),
         }
     }
     fn presets(self) -> &'static [i64] {
@@ -52,7 +52,7 @@ impl Rule {
         format!(
             "{} {}",
             grouped(value),
-            if self == Self::Records { "条" } else { "天" }
+            if self == Self::Records { tr("条") } else { tr("天") }
         )
     }
 }
@@ -68,7 +68,6 @@ struct Settings {
     custom_value: Signal<String>,
     busy: Signal<bool>,
     owner: Owner,
-    cloud_pending: Signal<Option<bool>>,
 }
 
 impl Settings {
@@ -83,7 +82,6 @@ impl Settings {
             custom_value: signal(String::new()),
             busy: signal(false),
             owner: Owner::current(),
-            cloud_pending: signal(None),
         }
     }
 
@@ -113,12 +111,12 @@ impl Settings {
             if value != previous
                 && !rules.is_null()
                 && (!value.is_some_and(|next| next < previous.unwrap_or(i64::MAX))
-                    || cancel_delete("应用保留规则？", "超出新上限的历史会立即删除。").await)
+                    || cancel_delete(tr("应用保留规则？"), tr("超出新上限的历史会立即删除。")).await)
             {
                 rules[rule.field()] = json!(value);
                 if settings.ctx.get("history.retention", rules).await.is_some() {
                     settings.reload_storage();
-                    settings.ctx.info("保留规则已保存。");
+                    settings.ctx.info(tr("保留规则已保存。"));
                 }
             }
             settings.busy.set(false);
@@ -141,32 +139,32 @@ impl Settings {
             let all = key == "all";
             let (title, description, method, args, message) = match (history, all) {
                 (true, true) => (
-                    "清空历史？".into(),
-                    "删除的历史无法恢复。集合内容会保留。",
+                    tr("清空历史？").into(),
+                    tr("删除的历史无法恢复。集合内容会保留。"),
                     "history.clear",
                     json!({}),
-                    "历史已清空。".into(),
+                    tr("历史已清空。").into(),
                 ),
                 (true, false) => (
-                    format!("清理「{name}」的历史？"),
-                    "删除的历史无法恢复。集合内容会保留。",
+                    if i18n::is_english() { format!("Clear history from {name}?") } else { format!("清理「{name}」的历史？") },
+                    tr("删除的历史无法恢复。集合内容会保留。"),
                     "history.clean",
                     json!({"scope": key}),
-                    "已清理所选范围。".into(),
+                    tr("已清理所选范围。").into(),
                 ),
                 (false, true) => (
-                    "清空所有集合内容？".into(),
-                    "集合及其图标会保留。删除的内容无法恢复。",
+                    tr("清空所有集合内容？").into(),
+                    tr("集合及其图标会保留。删除的内容无法恢复。"),
                     "collections.clear",
                     json!({"group": key}),
-                    "已清空所有集合内容。".into(),
+                    tr("已清空所有集合内容。").into(),
                 ),
                 (false, false) => (
-                    format!("清空「{name}」？"),
-                    "集合及其图标会保留。删除的内容无法恢复。",
+                    if i18n::is_english() { format!("Clear {name}?") } else { format!("清空「{name}」？") },
+                    tr("集合及其图标会保留。删除的内容无法恢复。"),
                     "collections.clear",
                     json!({"group": key}),
-                    format!("「{name}」已清空。"),
+                    if i18n::is_english() { format!("{name} cleared.") } else { format!("「{name}」已清空。") },
                 ),
             };
             if cancel_delete(title, description).await
@@ -179,28 +177,6 @@ impl Settings {
         });
     }
 
-    fn cloud_toggle(&self, enabled: bool) {
-        if self.cloud_pending.get_untracked().is_some() {
-            return;
-        }
-        self.cloud_pending.set(Some(enabled));
-        let settings = self.clone();
-        spawn(async move {
-            let confirmed = !enabled || alert_dialog().title("开启 iCloud 存储？")
-                .description("已保存的历史和集合将上传到你账户的 iCloud Drive，并与其他已开启的设备同步。")
-                .action_sheet().cancel("cancel", "取消").action("enable", "开启").show().await
-                .is_ok_and(|result| result.action.as_deref() == Some("enable"));
-            if confirmed
-                && let Some(value) = settings
-                    .ctx
-                    .get("cloud.update", json!({"enabled": enabled}))
-                    .await
-            {
-                settings.ctx.cloud.set(value);
-            }
-            settings.cloud_pending.set(None);
-        });
-    }
 }
 
 pub fn build(ctx: AppContext) -> impl IntoElement {
@@ -216,7 +192,6 @@ pub fn build(ctx: AppContext) -> impl IntoElement {
         perms.read("permissions.read", perms.permissions);
     });
     model.read("settings.read", model.prefs);
-    model.read("cloud.read", model.ctx.cloud);
     let custom = model.custom;
     let sheet_model = model.clone();
     view()
@@ -228,12 +203,13 @@ pub fn build(ctx: AppContext) -> impl IntoElement {
                     .child(
                         view()
                             .classes("min-h-12 flex-row items-center")
-                            .child(large_title("设置")),
+                            .child(large_title(tr("设置"))),
                     )
+                    .child(language_picker(&model))
                     .child(permissions(&model))
                     .child(capture(&model))
                     .child(card(
-                        "历史保留",
+                        tr("历史保留"),
                         view()
                             .child(retention(&model, Rule::Records))
                             .child(divider())
@@ -257,12 +233,12 @@ pub fn build(ctx: AppContext) -> impl IntoElement {
                     let title = move || SharedString::from(custom.get().map(Rule::name).unwrap_or_default());
                     view().classes("gap-4")
                         .child(text(title).classes("text-xl font-semibold text-foreground").role(AccessibilityRole::Header))
-                        .child(input_field("自定义保留值", "输入正整数", value, false)
+                        .child(input_field(tr("自定义保留值"), tr("输入正整数"), value, false)
                             .classes("min-h-12 rounded-xl bg-muted px-4 text-base text-foreground")
                             .keyboard_type(KeyboardType::Number))
                         .child(view().classes("flex-row justify-end gap-2")
-                            .child(action_button("取消", Tone::Normal, false, "retention-cancel", move || custom.set(None)))
-                            .child(action_button("应用", Tone::Primary, move || positive(value.get()).is_none(),
+                            .child(action_button(tr("取消"), Tone::Normal, false, "retention-cancel", move || custom.set(None)))
+                            .child(action_button(tr("应用"), Tone::Primary, move || positive(value.get()).is_none(),
                                 "retention-apply", move || {
                                     if let (Some(rule), Some(number)) = (custom.get_untracked(), positive(value.get_untracked())) {
                                         custom.set(None);
@@ -271,6 +247,35 @@ pub fn build(ctx: AppContext) -> impl IntoElement {
                                 })))
                 }))
         )
+}
+
+fn language_picker(model: &Settings) -> View {
+    let selected = model.ctx.language;
+    let change = model.ctx.clone();
+    card(
+        tr("语言"),
+        view().classes("min-h-14 flex-row items-center gap-3 px-4")
+            .child(text(tr("应用语言")).classes("min-w-0 flex-1 text-base text-card-foreground"))
+            .child(menu("globe", tr("应用语言"), "language-picker", move || {
+                selected.get();
+                let choice = i18n::choice();
+                json!([
+                    {"id":"system", "label":tr("跟随系统"), "selected":choice == "system"},
+                    {"id":"zh", "label":tr("中文"), "selected":choice == "zh"},
+                    {"id":"en", "label":"English", "selected":choice == "en"}
+                ])
+            }, move |choice| {
+                change.language.set(i18n::set_choice(choice));
+            }).classes("h-11 w-[132px] shrink-0")
+                .prop("title", move || {
+                    selected.get();
+                    json!(match i18n::choice() {
+                        "zh" => tr("中文"),
+                        "en" => "English",
+                        _ => tr("跟随系统"),
+                    })
+                })),
+    )
 }
 
 fn positive(input: String) -> Option<i64> {
@@ -309,9 +314,9 @@ fn dot(color: impl IntoReactive<AdaptiveColor>) -> View {
 
 fn permission_label(value: Option<bool>) -> &'static str {
     match value {
-        Some(true) => "已授予",
-        Some(false) => "未授予",
-        None => "待验证",
+        Some(true) => tr("最近可用"),
+        Some(false) => tr("最近不可用"),
+        None => tr("尚未检测"),
     }
 }
 
@@ -320,6 +325,8 @@ fn permissions(model: &Settings) -> View {
         .into_iter()
         .enumerate()
         .map(|(n, (key, field, title, instructions))| {
+            let title = tr(title);
+            let instructions = tr(instructions);
             let state = model.permissions;
             let ctx = model.ctx.clone();
             let status = move || permission_label(state.with(|state| state[field].as_bool()));
@@ -328,12 +335,18 @@ fn permissions(model: &Settings) -> View {
                     .classes("min-h-16 gap-1.5 px-4 py-3.5 active:bg-muted")
                     .role(AccessibilityRole::Button)
                     .test_id(&format!("permission-{key}"))
-                    .label(move || SharedString::from(format!("{title}，{}", status())))
+                    .label(move || SharedString::from(if i18n::is_english() {
+                        format!("{title}, {}", status())
+                    } else {
+                        format!("{title}，{}", status())
+                    }))
                     .on_press(move || {
                         let ctx = ctx.clone();
                         spawn(async move {
-                            ctx.get("permissions.open", json!({"permission": key}))
-                                .await;
+                            if let Some(result) = ctx.get("permissions.open", json!({"permission": key})).await
+                                && let Some(message) = result["message"].as_str() {
+                                ctx.info(message);
+                            }
                         });
                     })
                     .child(
@@ -361,7 +374,7 @@ fn permissions(model: &Settings) -> View {
                     .child(text(instructions).classes("pl-4 text-xs text-muted-foreground")),
             )
         });
-    card("权限", view().children(rows))
+    card(tr("权限"), view().children(rows))
 }
 
 fn toggle(
@@ -416,7 +429,7 @@ fn capture(model: &Settings) -> View {
     };
     let reload = model.clone();
     card(
-        "自动收录",
+        tr("自动收录"),
         view().child(
             when(
                 move || prefs.with(Value::is_null),
@@ -425,10 +438,10 @@ fn capture(model: &Settings) -> View {
                     view()
                         .classes("gap-2 px-4 py-3")
                         .child(
-                            text("正在读取自动收录设置").classes("text-sm text-muted-foreground"),
+                            text(tr("正在读取自动收录设置")).classes("text-sm text-muted-foreground"),
                         )
                         .child(action_button(
-                            "重新读取",
+                            tr("重新读取"),
                             Tone::Normal,
                             busy,
                             "reload-capture",
@@ -440,14 +453,14 @@ fn capture(model: &Settings) -> View {
                 view()
                     .child(row(
                         "keyboardAutoCapture",
-                        "切到键盘时收录",
-                        "收录当前剪贴板里的内容。",
+                        tr("切到键盘时收录"),
+                        tr("收录当前剪贴板里的内容。"),
                     ))
                     .child(divider())
                     .child(row(
                         "appAutoCapture",
-                        "主 App 前台收录",
-                        "Clip.rs 在前台时收录剪贴板里的内容。",
+                        tr("主 App 前台收录"),
+                        tr("Clip.rs 在前台时收录剪贴板里的内容。"),
                     ))
             }),
         ),
@@ -464,11 +477,11 @@ fn retention(model: &Settings, rule: Rule) -> View {
         .child(text(rule.name()).classes("min-w-0 flex-1 text-base text-card-foreground"))
         .child(menu("chevron.up.chevron.down", rule.name(), &format!("retention-{}", rule.field()), move || {
             let current = choices.retention(rule);
-            let mut items = vec![json!({"id":"unlimited", "label":"不限", "selected": current.is_none()})];
+            let mut items = vec![json!({"id":"unlimited", "label":tr("不限"), "selected": current.is_none()})];
             items.extend(rule.presets().iter().map(|&value| json!({
                 "id": value.to_string(), "label": rule.format(value), "selected": current == Some(value)
             })));
-            items.push(json!({"id":"custom","label":"自定义…","icon":"pencil",
+            items.push(json!({"id":"custom","label":tr("自定义…"),"icon":"pencil",
                 "selected": current.is_some_and(|value| !rule.presets().contains(&value))}));
             json!(items)
         }, move |chosen| {
@@ -479,75 +492,14 @@ fn retention(model: &Settings, rule: Rule) -> View {
                 select.update_retention(rule, chosen.parse().ok());
             }
         }).classes("h-11 w-[116px] shrink-0")
-            .prop("title", move || json!(title.retention(rule).map(|value| rule.format(value)).unwrap_or_else(|| "不限".into())))
+            .prop("title", move || json!(title.retention(rule).map(|value| rule.format(value)).unwrap_or_else(|| tr("不限").into())))
             .prop("disabled", move || json!(busy.get() || management.with(Value::is_null))))
 }
 
 fn storage(model: &Settings) -> View {
-    let cloud = model.ctx.cloud;
-    let pending = model.cloud_pending;
-    let toggle_cloud = model.clone();
-    let cloud_switch = when(
-        move || !cloud.with(Value::is_null),
-        move || {
-            let toggle_cloud = toggle_cloud.clone();
-            toggle(
-                "使用 iCloud 存储",
-                move || {
-                    json!(
-                        pending
-                            .get()
-                            .unwrap_or_else(|| cloud.with(|status| status["enabled"] == true))
-                    )
-                },
-                move || json!(pending.get().is_some()),
-                move |enabled| toggle_cloud.cloud_toggle(enabled),
-            )
-        },
-    )
-    .otherwise(|| view().classes("h-8 w-[52px] shrink-0"));
-    let cloud_row = view()
-        .classes("gap-1 px-4 pb-3 pt-1")
-        .child(
-            view()
-                .classes("min-h-11 flex-row items-center justify-between gap-4")
-                .child(
-                    text("使用 iCloud 存储")
-                        .classes("flex-1 text-base font-medium text-card-foreground"),
-                )
-                .child(cloud_switch),
-        )
-        .child(
-            view()
-                .classes("flex-row items-center gap-2 pb-1")
-                .child(dot(move || {
-                    cloud.with(|state| {
-                        if state["phase"] == "synced" {
-                            AdaptiveColor::rgb(0x16a34a, 0x30d158)
-                        } else if state["enabled"] == true {
-                            AdaptiveColor::rgb(0xef4444, 0xff453a)
-                        } else {
-                            AdaptiveColor::rgb(0x616167, 0xaeaeb2)
-                        }
-                    })
-                }))
-                .child(
-                    text(move || {
-                        SharedString::from(cloud.with(|value| {
-                            value["message"]
-                                .as_str()
-                                .unwrap_or("正在读取同步状态…")
-                                .to_owned()
-                        }))
-                    })
-                    .classes("flex-1 text-xs text-muted-foreground"),
-                ),
-        );
     card(
-        "存储",
+        tr("存储"),
         view()
-            .child(cloud_row)
-            .child(divider())
             .child(usage_section(model, true))
             .child(divider())
             .child(usage_section(model, false)),
@@ -561,7 +513,7 @@ fn usage_section(model: &Settings, history: bool) -> impl IntoElement {
     } else {
         model.storage
     };
-    let title = if history { "历史" } else { "集合" };
+    let title = if history { tr("历史") } else { tr("集合") };
     let model = model.clone();
     collapsible().open(open).reveal(true)
         .content({
@@ -570,11 +522,11 @@ fn usage_section(model: &Settings, history: bool) -> impl IntoElement {
                 let payload = data.get();
                 if payload.is_null() {
                     let model = model.clone();
-                    return view().child(action_button(if history { "重新读取历史统计" } else { "重新读取集合统计" },
+                    return view().child(action_button(if history { tr("重新读取历史统计") } else { tr("重新读取集合统计") },
                         Tone::Normal, false, "retry-storage", move || model.reload_storage()));
                 }
                 let rows = if history { list(&payload, "stats") }
-                    else { std::iter::once(json!({"id":"all","name":"全部","count":payload["count"],"bytes":payload["bytes"]}))
+                    else { std::iter::once(json!({"id":"all","name":tr("全部"),"count":payload["count"],"bytes":payload["bytes"]}))
                         .chain(list(&payload, "collections")).collect() };
                 view().children(rows.into_iter().map(|item| usage_row(model.clone(), item, history)))
             }))
@@ -595,7 +547,7 @@ fn usage_row(model: Settings, item: Value, history: bool) -> View {
     let name = if history {
         SCOPES
             .iter()
-            .find_map(|(scope, label)| (*scope == key).then_some(*label))
+            .find_map(|(scope, label)| (*scope == key).then_some(tr(label)))
             .unwrap_or_default()
             .to_owned()
     } else {
@@ -603,10 +555,10 @@ fn usage_row(model: Settings, item: Value, history: bool) -> View {
     };
     let all = key == "all";
     let caption = match (history, all) {
-        (true, true) => "清空历史",
-        (true, false) => "清理",
-        (false, true) => "清空全部",
-        _ => "清空",
+        (true, true) => tr("清空历史"),
+        (true, false) => tr("清理"),
+        (false, true) => tr("清空全部"),
+        _ => tr("清空"),
     };
     let id = if history {
         if all {
@@ -662,14 +614,18 @@ fn usage_label(usage: &Value) -> String {
     } else {
         format!("{rounded:.1}")
     };
-    format!("{} 条 · {amount} {}", grouped(count), units[unit])
+    if i18n::is_english() {
+        format!("{} items · {amount} {}", grouped(count), units[unit])
+    } else {
+        format!("{} 条 · {amount} {}", grouped(count), units[unit])
+    }
 }
 
 pub fn date_label(milliseconds: i64) -> String {
     use objc2_foundation::{NSDate, NSDateFormatter, NSDateFormatterStyle, NSLocale, NSString};
     let formatter = NSDateFormatter::new();
     formatter.setLocale(Some(&NSLocale::localeWithLocaleIdentifier(
-        &NSString::from_str("zh_CN"),
+        &NSString::from_str(if i18n::is_english() { "en_US" } else { "zh_CN" }),
     )));
     formatter.setDateStyle(NSDateFormatterStyle::MediumStyle);
     formatter.setTimeStyle(NSDateFormatterStyle::ShortStyle);

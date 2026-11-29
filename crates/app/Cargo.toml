@@ -5,14 +5,19 @@ edition = "2024"
 publish = false
 
 [dependencies]
-clip-history-core = { path = "../core" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sha2 = "0.10"
+
+[dev-dependencies]
+clip-history-core = { path = "../core" }
 tempfile = "3"
 uuid = { version = "1", features = ["v4"] }
 
 [target.'cfg(target_os = "ios")'.dependencies]
+clip-history-core = { path = "../core" }
+tempfile = "3"
+uuid = { version = "1", features = ["v4"] }
 nsh-platform-ios = { version = "=0.5.0", default-features = false }
 nsh-core = "=0.5.0"
 nsh-base = { version = "=0.5.0", default-features = false }
@@ -36,6 +41,7 @@ features = [
     "NSFormatter",
     "NSLocale",
     "NSProcessInfo",
+    "NSPathUtilities",
     "NSTimer",
     "NSIndexPath",
     "NSObjCRuntime",
@@ -43,13 +49,9 @@ features = [
     "NSError",
     "NSExtensionContext",
     "NSExtensionItem",
-    "NSFileCoordinator",
     "NSFileManager",
     "NSItemProvider",
     "NSKeyedArchiver",
-    "NSMetadata",
-    "NSMetadataAttributes",
-    "NSPredicate",
     "NSProgress",
     "NSString",
     "NSURL",

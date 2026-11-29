@@ -1,6 +1,6 @@
 # AppIcon
 
-Generated from `../resources/design/cliphistory-icon-composer/tmp/work/spec.json`.
+Generated from `../resources/design/cliphistory-icon-composer/spec.json`.
 
 - Use `cliphistory-icon-composer.preview.svg` and `cliphistory-icon-composer.preview.png` for rounded local review.
 - Use `cliphistory-icon-composer.svg` and `cliphistory-icon-composer.png` for an unrounded source/app canvas.

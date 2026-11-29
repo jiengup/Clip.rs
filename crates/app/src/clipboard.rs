@@ -1,4 +1,4 @@
-use crate::store::{ClipboardItem, Result, Store};
+use crate::{i18n::tr, store::{ClipboardItem, Result, Store}};
 use block2::RcBlock;
 use dispatch2::DispatchQueue;
 use objc2::rc::Retained;
@@ -99,7 +99,7 @@ impl PasteControl {
         config.setBaseForegroundColor(Some(&UIColor::labelColor()));
         let control = UIPasteControl::initWithConfiguration(UIPasteControl::alloc(mtm), &config);
         control.setTarget(Some(ProtocolObject::from_ref(&***target)));
-        let title = NSString::from_str("从剪贴板导入");
+        let title = NSString::from_str(tr("从剪贴板导入"));
         unsafe {
             let _: () = msg_send![&*control, setAccessibilityLabel: &*title];
             let _: () = msg_send![&*control, setAccessibilityIdentifier: &*NSString::from_str("clipboard-import")];
@@ -400,5 +400,5 @@ pub(crate) fn convert_png(bytes: &[u8]) -> Result<Vec<u8>> {
     UIImage::imageWithData(&NSData::with_bytes(bytes))
         .and_then(|image| image.png_representation())
         .map(|data| data.to_vec())
-        .ok_or_else(|| "无法转换图片。".into())
+        .ok_or_else(|| tr("无法转换图片。").into())
 }

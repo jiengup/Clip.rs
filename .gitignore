@@ -1,6 +1,16 @@
 /crates/target/
 /crates/core/target/
 /DerivedData/
+/resources/design/*/tmp/
+**/node_modules/
+**/xcuserdata/
+*.app/
+*.dSYM/
+*.ipa
+*.mobileprovision
+*.p12
+*.xcarchive/
+*.xcuserstate
 **/.DS_Store
 
 !/README.md

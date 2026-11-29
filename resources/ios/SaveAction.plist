@@ -17,7 +17,7 @@
 	<key>ClipHistoryAppGroup</key>
 	<string>group.dev.cliphistory.rust</string>
 	<key>CFBundleDisplayName</key>
-	<string>存到 Clip.rs</string>
+	<string>Save to Clip.rs</string>
 	<key>CFBundlePackageType</key>
 	<string>XPC!</string>
 	<key>NSExtension</key>

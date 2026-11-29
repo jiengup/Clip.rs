@@ -158,14 +158,14 @@ impl HistoryScreen {
             };
             let collections = list(&payload, "items");
             if collections.is_empty() {
-                ctx.info("请先在「集合」中新建一个集合。");
+                ctx.info(tr("请先在「集合」中新建一个集合。"));
                 return;
             }
-            let mut sheet = alert_dialog().title("添加到集合").action_sheet();
+            let mut sheet = alert_dialog().title(tr("添加到集合")).action_sheet();
             for collection in &collections {
                 sheet = sheet.action(string(collection, "id"), string(collection, "name"));
             }
-            let Ok(answer) = sheet.cancel("cancel", "取消").show().await else {
+            let Ok(answer) = sheet.cancel("cancel", tr("取消")).show().await else {
                 return;
             };
             let Some(target) = answer.action else {
@@ -182,7 +182,8 @@ impl HistoryScreen {
                     .await
                     .is_some()
             {
-                ctx.info(format!("已添加到「{}」。", string(collection, "name")));
+                let name = string(collection, "name");
+                ctx.info(if i18n::is_english() { format!("Added to {name}.") } else { format!("已添加到「{name}」。") });
             }
         });
     }
@@ -190,7 +191,7 @@ impl HistoryScreen {
     fn remove(&self, id: String) {
         let model = self.clone();
         spawn(async move {
-            if cancel_delete("删除这条历史？", "这条记录将从历史中移除。").await
+            if cancel_delete(tr("删除这条历史？"), tr("这条记录将从历史中移除。")).await
                 && model
                     .ctx
                     .get("history.delete", json!({"id": id}))
@@ -201,7 +202,7 @@ impl HistoryScreen {
                     model.routes.set(Vec::new());
                     model.visible.set(false);
                 });
-                model.ctx.info("历史记录已删除。");
+                model.ctx.info(tr("历史记录已删除。"));
             }
         });
     }
@@ -263,14 +264,14 @@ fn history_list(model: HistoryScreen) -> View {
                 .child(
                     view()
                         .classes("min-h-12 flex-row items-center justify-between gap-3")
-                        .child(large_title("历史"))
+                        .child(large_title(tr("历史")))
                         .child(native("ClipboardPasteButton").classes("h-12 w-12 shrink-0")),
                 )
-                .child(search("搜索历史", "history-search", query))
+                .child(search(tr("搜索历史"), "history-search", query))
                 .child(
                     native("NativeSegments")
                         .classes("h-9 w-full")
-                        .prop("labels", json!(["全部", "文本", "图片"]))
+                        .prop("labels", json!([tr("全部"), tr("文本"), tr("图片")]))
                         .prop("index", move || json!(filter.get()))
                         .on_native_event(move |event: &NativeEvent| {
                             if let Some(index) = event.data["index"].as_u64() {
@@ -313,19 +314,19 @@ fn history_list(model: HistoryScreen) -> View {
                             "list.clipboard"
                         },
                         if error {
-                            "无法读取历史"
+                            tr("无法读取历史")
                         } else if busy {
-                            "正在读取历史"
+                            tr("正在读取历史")
                         } else if searching {
-                            "没有匹配的条目"
+                            tr("没有匹配的条目")
                         } else {
-                            "剪贴板历史为空"
+                            tr("剪贴板历史为空")
                         },
                         (!searching && !busy && !error)
-                            .then_some("复制文字或图片，然后点右上角的剪贴板。"),
+                            .then_some(tr("复制文字或图片，然后点右上角的剪贴板。")),
                     )
                     .child(error.then(|| {
-                        action_button("重试", Tone::Normal, false, "retry-history", move || {
+                        action_button(tr("重试"), Tone::Normal, false, "retry-history", move || {
                             reload.load(false, false)
                         })
                     }))
@@ -344,20 +345,20 @@ fn detail(model: HistoryScreen, route: Route) -> View {
     let title = string(&item, "title");
     let body = string(&item, "text");
     let page_title = if editing {
-        "编辑历史".into()
+        tr("编辑历史").into()
     } else if !title.is_empty() {
         title.clone()
     } else if is_image {
-        "图片".into()
+        tr("图片").into()
     } else {
-        "文本".into()
+        tr("文本").into()
     };
     let back = model.clone();
     let time = item["savedAt"].as_i64().unwrap_or_default();
     let stamp = super::settings::date_label(time);
     let metadata = view()
         .classes("flex-row flex-wrap items-center justify-between gap-2")
-        .child(text(format!("保存于 {stamp}")).classes("text-sm text-muted-foreground"))
+        .child(text(if i18n::is_english() { format!("Saved {stamp}") } else { format!("保存于 {stamp}") }).classes("text-sm text-muted-foreground"))
         .child(
             item["width"]
                 .as_u64()
@@ -381,16 +382,16 @@ fn detail(model: HistoryScreen, route: Route) -> View {
         let body = signal(body);
         let model = model.clone();
         content = content
-            .child(text("标题").classes("text-sm font-medium text-foreground"))
-            .child(input_field("历史标题", "可选", title, false))
+            .child(text(tr("标题")).classes("text-sm font-medium text-foreground"))
+            .child(input_field(tr("历史标题"), tr("可选"), title, false))
             .child((!is_image).then(|| {
                 view()
                     .classes("gap-2")
-                    .child(text("正文").classes("text-sm font-medium text-foreground"))
-                    .child(input_field("历史正文", "", body, true))
+                    .child(text(tr("正文")).classes("text-sm font-medium text-foreground"))
+                    .child(input_field(tr("历史正文"), "", body, true))
             }))
             .child(action_button(
-                "保存修改",
+                tr("保存修改"),
                 Tone::Primary,
                 move || busy.get() || (!is_image && body.with(|s| s.trim().is_empty())),
                 "save-history-edit",
@@ -429,7 +430,7 @@ fn detail(model: HistoryScreen, route: Route) -> View {
                                         }
                                     }
                                 });
-                                model.ctx.info("修改已保存。");
+                                model.ctx.info(tr("修改已保存。"));
                             }
                             busy.set(false);
                         })
@@ -456,21 +457,21 @@ fn detail(model: HistoryScreen, route: Route) -> View {
                     .child(copy_button(&model.ctx, &id, is_image, false))
                     .child(is_image.then(|| copy_button(&model.ctx, &id, true, true)))
                     .child(action_button(
-                        "编辑",
+                        tr("编辑"),
                         Tone::Normal,
                         busy,
                         "edit-item",
                         move || edit.push(Route::Edit(item.clone())),
                     ))
                     .child(action_button(
-                        "添加到集合",
+                        tr("添加到集合"),
                         Tone::Normal,
                         busy,
                         "add-item",
                         move || add.add(add_id.clone()),
                     ))
                     .child(action_button(
-                        "删除",
+                        tr("删除"),
                         Tone::Danger,
                         busy,
                         "delete-item",
@@ -494,11 +495,11 @@ fn copy_button(ctx: &AppContext, id: &str, image: bool, png: bool) -> View {
     let id: Rc<str> = id.into();
     action_button(
         if png {
-            "复制为 PNG"
+            tr("复制为 PNG")
         } else if image {
-            "复制图片"
+            tr("复制图片")
         } else {
-            "复制"
+            tr("复制")
         },
         if png { Tone::Normal } else { Tone::Primary },
         false,
@@ -516,9 +517,9 @@ fn copy_button(ctx: &AppContext, id: &str, image: bool, png: bool) -> View {
                     .is_some()
                 {
                     ctx.info(if image {
-                        "图片已复制，在目标 App 中选择粘贴。"
+                        tr("图片已复制，在目标 App 中选择粘贴。")
                     } else {
-                        "已复制。"
+                        tr("已复制。")
                     });
                 }
             });

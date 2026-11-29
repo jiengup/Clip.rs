@@ -1,6 +1,8 @@
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use serde_json::{Value, json};
 use std::path::PathBuf;
+#[cfg(target_os = "ios")]
+use crate::i18n::tr;
 
 pub type Error = Box<dyn std::error::Error + Send + Sync>;
 pub type Result<T> = std::result::Result<T, Error>;
@@ -49,7 +51,14 @@ impl Store {
 
     #[cfg(target_os = "ios")]
     pub fn open_default() -> Result<Self> {
-        Self::open_shared()
+        // Re-signed development builds may not carry the App Group entitlement.
+        // The main app can still keep its history in its own container.
+        let directory = group_directory().unwrap_or_else(|| {
+            eprintln!("Clip.rs: App Group unavailable; using the app container for history");
+            PathBuf::from(objc2_foundation::NSHomeDirectory().to_string())
+                .join("Library/Application Support/Clip.rs")
+        });
+        Self::open(directory.join("History/history.sqlite"))
     }
 
     #[cfg(target_os = "ios")]
@@ -59,8 +68,9 @@ impl Store {
 
     #[cfg(target_os = "ios")]
     pub fn open_shared_with_access(writable: bool) -> Result<Self> {
-        let group =
-            group_directory().ok_or("无法访问共享记录。请检查 App Group 和键盘完全访问权限。")?;
+        let group = group_directory().ok_or(
+            tr("无法访问共享记录：当前签名无法使用 App Group。请重新签名主 App 和扩展。"),
+        )?;
         let path = group.join("History/history.sqlite");
         if writable {
             Self::open(path)
@@ -118,10 +128,61 @@ pub struct ImageInfo {
 #[cfg(target_os = "ios")]
 pub fn app_group() -> Option<objc2::rc::Retained<objc2_foundation::NSString>> {
     use objc2_foundation::{NSBundle, NSString};
-    NSBundle::mainBundle()
+    let configured = NSBundle::mainBundle()
         .objectForInfoDictionaryKey(&NSString::from_str("ClipHistoryAppGroup"))?
         .downcast::<NSString>()
-        .ok()
+        .ok()?;
+    // SideStore may suffix the App Group when it re-signs an IPA. Use the
+    // identifier granted to this process rather than the original plist value.
+    if let Some(actual) = signed_app_group(&configured.to_string()) {
+        return Some(NSString::from_str(&actual));
+    }
+    Some(configured)
+}
+
+#[cfg(target_os = "ios")]
+fn signed_app_group(configured: &str) -> Option<String> {
+    use objc2_core_foundation::{CFArray, CFString, CFType, CFRetained};
+    use std::ffi::c_void;
+    use std::ptr::NonNull;
+
+    #[link(name = "Security", kind = "framework")]
+    unsafe extern "C" {
+        fn SecTaskCreateFromSelf(allocator: *const c_void) -> *mut c_void;
+        fn SecTaskCopyValueForEntitlement(
+            task: *const c_void,
+            entitlement: *const c_void,
+            error: *mut *mut c_void,
+        ) -> *mut c_void;
+    }
+    #[link(name = "CoreFoundation", kind = "framework")]
+    unsafe extern "C" {
+        fn CFRelease(value: *const c_void);
+    }
+
+    let task = NonNull::new(unsafe { SecTaskCreateFromSelf(std::ptr::null()) })?;
+    let key = CFString::from_static_str("com.apple.security.application-groups");
+    let value = unsafe {
+        SecTaskCopyValueForEntitlement(
+            task.as_ptr(),
+            (&*key as *const CFString).cast(),
+            std::ptr::null_mut(),
+        )
+    };
+    unsafe { CFRelease(task.as_ptr()) };
+    let value = unsafe { CFRetained::<CFType>::from_raw(NonNull::new(value.cast())?) };
+    let groups = value.downcast::<CFArray>().ok()?;
+    // Entitlement arrays contain Core Foundation property-list values.
+    let groups = unsafe { CFRetained::cast_unchecked::<CFArray<CFType>>(groups) };
+    for value in groups.iter() {
+        if let Ok(group) = value.downcast::<CFString>() {
+            let name = group.to_string();
+            if name == configured || name.starts_with(&format!("{configured}.")) {
+                return Some(name);
+            }
+        }
+    }
+    None
 }
 
 #[cfg(target_os = "ios")]

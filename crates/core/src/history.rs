@@ -9,11 +9,26 @@ use std::fs::File;
 use std::io::Write;
 use std::path::Path;
 
-mod cloud;
 pub(super) mod maintenance;
 pub(super) mod snippets;
 
-const SCHEMA_VERSION: i64 = 7;
+const SCHEMA_VERSION: i64 = 8;
+const REMOVE_CLOUD: &str = "
+DROP TRIGGER IF EXISTS cloud_clip_insert;
+DROP TRIGGER IF EXISTS cloud_clip_update;
+DROP TRIGGER IF EXISTS cloud_clip_delete;
+DROP TRIGGER IF EXISTS cloud_snippet_insert;
+DROP TRIGGER IF EXISTS cloud_snippet_update;
+DROP TRIGGER IF EXISTS cloud_snippet_delete;
+DROP TRIGGER IF EXISTS cloud_collection_insert;
+DROP TRIGGER IF EXISTS cloud_collection_update;
+DROP TRIGGER IF EXISTS cloud_collection_delete;
+DROP TRIGGER IF EXISTS cloud_membership_INSERT;
+DROP TRIGGER IF EXISTS cloud_membership_UPDATE;
+DROP TRIGGER IF EXISTS cloud_membership_DELETE;
+DROP TABLE IF EXISTS cloud_entity;
+DROP TABLE IF EXISTS cloud_state;
+";
 const THUMBNAIL_UTI: &str = "public.jpeg";
 
 const SCHEMA: &str = "
@@ -113,7 +128,7 @@ impl History {
         let version = history.schema_version()?;
         match (version, read_only) {
             (SCHEMA_VERSION, _) => {}
-            (0..=6, false) => {
+            (0..=7, false) => {
                 history.0.exec("PRAGMA journal_mode = WAL;")?;
                 history.transaction("BEGIN IMMEDIATE", || {
                     let version = history.schema_version()?;
@@ -123,13 +138,13 @@ impl History {
                         history.0.exec(maintenance::SCHEMA)?;
                         history.0.exec("ALTER TABLE snippet_collection ADD COLUMN icon TEXT NOT NULL DEFAULT 'folder';")?;
                     }
-                    if version < SCHEMA_VERSION {
+                    if version < 7 {
                         history.0.exec("ALTER TABLE clip_event ADD COLUMN title TEXT;
                                         ALTER TABLE clip_event ADD COLUMN search_title TEXT;")?;
                         history.0.exec(snippets::ATTACHMENTS_SCHEMA)?;
-                        cloud::install(&history)?;
-                        history.0.exec("PRAGMA user_version = 7")?;
                     }
+                    history.0.exec(REMOVE_CLOUD)?;
+                    history.0.exec("PRAGMA user_version = 8")?;
                     Ok(())
                 })?;
             }

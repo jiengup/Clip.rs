@@ -1,5 +1,6 @@
 use super::gallery::{Gallery, HEIGHT, Row};
 use crate::clipboard;
+use crate::i18n::{self, tr};
 use crate::permissions::Permission;
 use crate::store::{Collection, Kind, Settings, Snippet, Store};
 use block2::RcBlock;
@@ -57,6 +58,7 @@ define_class!(
     impl Keyboard {
         #[unsafe(method(loadView))]
         fn load_view(&self) {
+            i18n::refresh();
             let view = KeyboardPanel::alloc(self.mtm()).set_ivars(Panel {
                 source: Cell::new(Source::History(None)), visible: Cell::new(false), revision: Cell::new(None),
                 gallery: RefCell::new(None), status: RefCell::new(None), new_items: RefCell::new(None),
@@ -97,9 +99,7 @@ define_class!(
             if let Some(panel) = self.panel() {
                 panel.ivars().visible.set(true);
                 panel.ivars().revision.set(None);
-                if self.hasFullAccess() {
-                    Permission::Keyboard.observe(true);
-                }
+                Permission::Keyboard.observe(self.hasFullAccess());
                 self.capture(&panel);
             }
         }
@@ -162,7 +162,7 @@ impl Keyboard {
                 if clipboard::has_supported_content() {
                     Permission::AutomaticPaste.observe(false);
                     return Err(
-                        "无法自动读取剪贴板。请在 Clip.rs 的系统设置中允许从其他 App 粘贴。".into(),
+                        tr("无法自动读取剪贴板。请在 Clip.rs 的系统设置中允许从其他 App 粘贴。").into(),
                     );
                 }
                 return Ok(0);
@@ -204,15 +204,15 @@ impl Keyboard {
             match kind {
                 Kind::Text => self
                     .textDocumentProxy()
-                    .insertText(&NSString::from_str(&text.ok_or("无法读取文本。")?)),
+                    .insertText(&NSString::from_str(&text.ok_or(tr("无法读取文本。"))?)),
                 Kind::Image => {
                     if !self.hasFullAccess() {
-                        return Err("请在主 App 中复制该图片。".into());
+                        return Err(tr("请在主 App 中复制该图片。").into());
                     }
                     let (bytes, uti) =
                         store.image_limited(row.id, row.snippet, false, Some(8 * 1024 * 1024))?;
                     clipboard::write_image(bytes, uti);
-                    self.set_status("图片已复制，在输入处选择粘贴。");
+                    self.set_status(tr("图片已复制，在输入处选择粘贴。"));
                 }
             }
             Ok(())
@@ -284,7 +284,7 @@ impl Keyboard {
         status.setNumberOfLines(2);
         root.ivars().status.replace(Some(status.clone()));
         layout.addArrangedSubview(&status);
-        let new_items = self.button("显示新条目", None, sel!(refreshCards:), false);
+        let new_items = self.button(tr("显示新条目"), None, sel!(refreshCards:), false);
         new_items.setHidden(true);
         root.ivars().new_items.replace(Some(new_items.clone()));
         layout.addArrangedSubview(&new_items);
@@ -315,7 +315,7 @@ impl Keyboard {
         let keys = stack(mtm, UILayoutConstraintAxis::Horizontal, 7.0);
         if self.needsInputModeSwitchKey() {
             let globe = self.button(
-                "切换输入法",
+                tr("切换输入法"),
                 Some("globe"),
                 sel!(handleInputModeListFromView:withEvent:),
                 false,
@@ -326,9 +326,9 @@ impl Keyboard {
                 .setActive(true);
             keys.addArrangedSubview(&globe);
         }
-        let space = self.button("空格", None, sel!(insertSpace:), false);
-        let delete = self.button("删除", Some("delete.left"), sel!(deleteLast:), false);
-        let enter = self.button("回车", Some("return"), sel!(insertReturn:), true);
+        let space = self.button(tr("空格"), None, sel!(insertSpace:), false);
+        let delete = self.button(tr("删除"), Some("delete.left"), sel!(deleteLast:), false);
+        let enter = self.button(tr("回车"), Some("return"), sel!(insertReturn:), true);
         delete
             .widthAnchor()
             .constraintEqualToConstant(52.0)
@@ -349,15 +349,15 @@ impl Keyboard {
     fn source_menu(&self, current: Source, collections: &[Collection]) -> Retained<UIButton> {
         let mtm = self.mtm();
         let history = [
-            (Source::History(None), "全部", "clock.arrow.circlepath"),
-            (Source::History(Some(Kind::Text)), "文本", "text.alignleft"),
-            (Source::History(Some(Kind::Image)), "图片", "photo"),
+            (Source::History(None), tr("全部"), "clock.arrow.circlepath"),
+            (Source::History(Some(Kind::Text)), tr("文本"), "text.alignleft"),
+            (Source::History(Some(Kind::Image)), tr("图片"), "photo"),
         ];
         let history_actions =
             history.map(|(source, title, icon)| self.source_action(source, title, icon, current));
         let collection_actions = std::iter::once(self.source_action(
             Source::Collection(None),
-            "全部",
+            tr("全部"),
             "folder",
             current,
         ))
@@ -371,8 +371,8 @@ impl Keyboard {
         }))
         .collect::<Vec<_>>();
         let menus = [
-            submenu(mtm, "历史", "clock.arrow.circlepath", &history_actions),
-            submenu(mtm, "集合", "folder", &collection_actions),
+            submenu(mtm, tr("历史"), "clock.arrow.circlepath", &history_actions),
+            submenu(mtm, tr("集合"), "folder", &collection_actions),
         ];
         let menu = UIMenu::menuWithTitle_children(
             &NSString::from_str(""),
@@ -380,14 +380,14 @@ impl Keyboard {
             mtm,
         );
         let (title, icon) = match current {
-            Source::History(None) => ("历史", "clock.arrow.circlepath"),
-            Source::History(Some(Kind::Text)) => ("历史 · 文本", "text.alignleft"),
-            Source::History(Some(Kind::Image)) => ("历史 · 图片", "photo"),
-            Source::Collection(None) => ("集合", "folder"),
+            Source::History(None) => (tr("历史"), "clock.arrow.circlepath"),
+            Source::History(Some(Kind::Text)) => (tr("历史 · 文本"), "text.alignleft"),
+            Source::History(Some(Kind::Image)) => (tr("历史 · 图片"), "photo"),
+            Source::Collection(None) => (tr("集合"), "folder"),
             Source::Collection(Some(id)) => collections
                 .iter()
                 .find(|item| item.id == id)
-                .map_or(("集合", "folder"), |item| {
+                .map_or((tr("集合"), "folder"), |item| {
                     (item.name.as_str(), item.icon.as_str())
                 }),
         };

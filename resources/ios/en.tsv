@@ -1,0 +1,286 @@
+Clip.rs 在前台时收录剪贴板里的内容。	Save clipboard contents while Clip.rs is open.
+不到 1 年前	Less than a year ago
+不限	No limit
+主 App 前台收录	Capture in app
+从剪贴板导入	Import from clipboard
+例如工作或旅行	For example, Work or Travel
+例如配送地址	For example, delivery address
+保存	Save
+保存修改	Save changes
+保留规则已保存。	Retention settings saved.
+修改已保存。	Changes saved.
+全部	All
+全部内容	All items
+其中的内容会保留在「全部内容」。	Its items will remain in All items.
+内容已保存。	Item saved.
+内容已删除。	Item deleted.
+切到键盘时收录	Capture when keyboard opens
+切换输入法	Switch keyboard
+删除	Delete
+删除后，将无法再从键盘的「集合」中粘贴。	You will no longer be able to paste it from Collections in the keyboard.
+删除的历史无法恢复。集合内容会保留。	Deleted history cannot be recovered. Collections will remain.
+删除这个集合？	Delete this collection?
+删除这条内容？	Delete this item?
+删除这条历史？	Delete this history item?
+删除集合	Delete collection
+剪贴板卡片	Clipboard card
+剪贴板历史为空	Clipboard history is empty
+剪贴板读取成功。	Clipboard read succeeded.
+历史	History
+历史 · 图片	History · Images
+历史 · 文本	History · Text
+历史保留	History retention
+历史已清空。	History cleared.
+历史标题	History title
+历史正文	History text
+历史记录已删除。	History item deleted.
+取消	Cancel
+可选	Optional
+名称	Name
+回车	Return
+图标	Icon
+图片	Images
+图片已复制，在目标 App 中选择粘贴。	Image copied. Paste it in the destination app.
+图片已复制，在输入处选择粘贴。	Image copied. Paste it in the text field.
+在 Clip.rs 主 App 添加常用文字	Add saved text in the Clip.rs app
+复制	Copy
+复制为 PNG	Copy as PNG
+复制图片	Copy image
+复制文字	Copy text
+复制文字或图片，然后点右上角的剪贴板。	Copy text or an image, then tap the clipboard at the top right.
+天	days
+存储	Storage
+完成	Done
+已复制。	Copied.
+已授予	Available
+已清理所选范围。	Selected history cleared.
+已清空所有集合内容。	All collection items cleared.
+常用	Saved
+应用	Apply
+应用保留规则？	Apply retention rule?
+应用语言	App language
+待验证	Not checked yet
+所有系统图标	All system icons
+搜索历史	Search history
+搜索图标	Search icons
+搜索集合	Search collections
+搜索集合内容	Search collection items
+收录当前剪贴板里的内容。	Save current clipboard contents.
+文本	Text
+新建	New
+新建集合	New collection
+无法自动读取剪贴板。请在 Clip.rs 的系统设置中允许从其他 App 粘贴。	Cannot read the clipboard automatically. Allow pasting from other apps in Clip.rs settings.
+无法解码图像。	Cannot decode image.
+无法识别的操作。	Unknown operation.
+无法识别的权限。	Unknown permission.
+无法读取分享内容。	Cannot read shared content.
+无法读取历史	Cannot load history
+无法读取文本。	Cannot read text.
+无法读取该文本。	Cannot read this text.
+无法读取该条目。	Cannot read this item.
+无法读取该集合。	Cannot read this collection.
+无法读取集合内容	Cannot load collection items
+无法转换图片。	Cannot convert image.
+显示新条目	Show new items
+最多保留天数	Maximum days
+最多保留条数	Maximum items
+未分组	Unfiled
+未授予	Unavailable
+未能读取剪贴板，请在系统设置中检查粘贴权限。	Cannot read the clipboard. Check paste permission in Settings.
+权限	Permissions
+条	items
+标题	Title
+标题（可选）	Title (optional)
+正在保存到 Clip.rs…	Saving to Clip.rs…
+正在读取历史	Loading history
+正在读取自动收录设置	Loading capture settings
+正文	Text
+没有匹配的内容	No matching items
+没有匹配的图标	No matching icons
+没有匹配的条目	No matching items
+没有匹配的集合	No matching collections
+没有可保存的文字或图片。	No text or image to save.
+没有新增条目。	No new items.
+添加	Add
+添加到集合	Add to collection
+添加常用文本	Add saved text
+清理	Clear
+清空	Clear
+清空全部	Clear all
+清空历史	Clear history
+清空历史？	Clear history?
+清空所有集合内容？	Clear all collection items?
+清除搜索	Clear search
+空格	Space
+编辑	Edit
+编辑历史	Edit history
+编辑图片	Edit image
+编辑文本	Edit text
+编辑集合	Edit collection
+自动收录	Automatic capture
+自定义…	Custom…
+自定义保留值	Custom retention value
+自定义图标	Custom icon
+设置	Settings
+语言	Language
+请先从其他 App 复制文本或图片，再点此处请求粘贴权限。	Copy text or an image in another app, then tap here to request paste access.
+请先在「集合」中新建一个集合。	Create a collection first.
+请在主 App 中复制该图片。	Copy this image in the main app.
+请选择预设图标，或输入一个 emoji。	Choose a preset icon or enter an emoji.
+超出新上限的历史会立即删除。	History beyond the new limit will be deleted immediately.
+跟随系统	Follow System
+载入更多	Load more
+输入 SF Symbols 名称或 emoji	Enter an SF Symbol name or emoji
+输入正整数	Enter a positive number
+输入要粘贴的常用文本	Enter text to paste
+返回	Back
+还没有内容	No items yet
+还没有可显示的历史	No history to show
+这个集合还没有内容	This collection is empty
+这条记录将从历史中移除。	This item will be removed from history.
+选取图标	Choose icon
+重新读取	Reload
+重新读取历史统计	Reload history statistics
+重新读取集合统计	Reload collection statistics
+重试	Retry
+重试未保存的条目	Retry unsaved items
+集合	Collections
+集合及其图标会保留。删除的内容无法恢复。	Collections and icons will remain. Deleted items cannot be recovered.
+集合已创建。	Collection created.
+集合已删除。	Collection deleted.
+集合已更新。	Collection updated.
+无法访问共享记录：当前签名无法使用 App Group。请重新签名主 App 和扩展。	Cannot access shared history: this signature has no usable App Group. Re-sign the app and extensions.
+允许完全访问	Allow Full Access
+系统设置 → App → Clip.rs → 键盘，打开「允许完全访问」。	Settings → Apps → Clip.rs → Keyboards → Allow Full Access.
+从其他 App 粘贴	Paste from Other Apps
+从其他 App 复制文本或图片后，点这里请求粘贴权限。	Copy text or an image in another app, then tap here to request paste access.
+一天以前	Older than a day
+一周以前	Older than a week
+一个月以前	Older than a month
+一年以前	Older than a year
+最近可用	Recently available
+最近不可用	Recently unavailable
+尚未检测	Not checked yet
+文件夹	Folder
+星标	Star
+工作	Work
+旅行	Travel
+爱心	Heart
+书本	Book
+家	Home
+购物车	Cart
+书签	Bookmark
+更多图标	More icons
+文档与工作	Documents & Work
+文档	Document
+副本	Copy
+剪贴板	Clipboard
+归档	Archive
+收件箱	Inbox
+便签	Note
+清单	List
+铅笔	Pencil
+附件	Attachment
+日历	Calendar
+时钟	Clock
+闹钟	Alarm
+标签	Tag
+旗帜	Flag
+办公楼	Office
+图表	Chart
+灵感	Idea
+学习	Study
+生活与休闲	Lifestyle & Leisure
+咖啡	Coffee
+餐饮	Dining
+手提袋	Bag
+礼物	Gift
+蛋糕	Cake
+气球	Balloon
+衣服	Clothes
+睡眠	Sleep
+奖牌	Medal
+游戏	Game
+运动场	Sports field
+健身	Fitness
+宠物	Pet
+工具	Tools
+剪刀	Scissors
+卡片	Card
+地点与交通	Places & Transport
+地图	Map
+地址	Address
+位置	Location
+世界	World
+汽车	Car
+公交车	Bus
+电车	Tram
+火车	Train
+渡船	Ferry
+自行车	Bicycle
+滑板车	Scooter
+露营	Camping
+背包	Backpack
+行李箱	Suitcase
+路标	Signpost
+加油站	Gas station
+人物与交流	People & Communication
+人物	Person
+两个人	People
+群组	Group
+挥手	Wave
+赞	Thumbs up
+笑脸	Smile
+消息	Message
+对话	Conversation
+引用	Quote
+信件	Mail
+电话	Phone
+铃铛	Bell
+媒体与设备	Media & Devices
+照片	Photo
+相机	Camera
+录像	Video
+影片	Film
+音乐	Music
+耳机	Headphones
+麦克风	Microphone
+声音	Sound
+电视	TV
+电脑	Computer
+笔记本电脑	Laptop
+手机	Phone
+打印机	Printer
+键盘	Keyboard
+链接	Link
+二维码	QR code
+自然与天气	Nature & Weather
+太阳	Sun
+月亮	Moon
+云	Cloud
+下雨	Rain
+闪电	Lightning
+雪花	Snowflake
+雨伞	Umbrella
+风	Wind
+叶子	Leaf
+树	Tree
+山	Mountain
+水波	Waves
+水滴	Drop
+火焰	Flame
+星空	Starry sky
+闪光	Sparkles
+形状与标记	Shapes & Marks
+圆形	Circle
+正方形	Square
+三角形	Triangle
+菱形	Diamond
+六边形	Hexagon
+印章	Seal
+锁	Lock
+钥匙	Key
+盾牌	Shield
+图钉	Pin
+圆形星标	Star circle
+圆形爱心	Heart circle

@@ -1,5 +1,6 @@
 use crate::{
-    clipboard, cloud, native,
+    clipboard, native,
+    i18n::{self, tr},
     permissions::Permission,
     store::{ClipboardItem, Result, Store},
 };
@@ -114,7 +115,7 @@ pub fn run() {
 }
 
 fn connect(mtm: MainThreadMarker, scene: &UIWindowScene) -> Result<Scene> {
-    let store = Store::open_shared()?;
+    let store = Store::open_default()?;
     let app = AppView::new(mtm, CGRect::ZERO, SurfaceOptions::default());
     let service = Arc::new(Service::new(store.clone()));
     native::register(&app, store, {
@@ -147,19 +148,14 @@ struct Observation {
     active: bool,
     last_revision: Option<isize>,
     last_version: Option<i64>,
-    cloud_tick: u8,
 }
 
 pub struct Service {
     store: Store,
     events: tokio::sync::broadcast::Sender<(&'static str, Value)>,
     work: DispatchRetained<DispatchQueue>,
-    cloud_work: DispatchRetained<DispatchQueue>,
     observation: Mutex<Observation>,
     ticking: AtomicBool,
-    syncing: AtomicBool,
-    drive: Mutex<cloud::Drive>,
-    cloud_status: Mutex<cloud::Status>,
 }
 
 impl Service {
@@ -168,21 +164,12 @@ impl Service {
             store,
             events: tokio::sync::broadcast::channel(32).0,
             work: DispatchQueue::new("clip-history.store", None),
-            cloud_work: DispatchQueue::new("clip-history.icloud", None),
             observation: Mutex::new(Observation {
                 active: false,
                 last_revision: None,
                 last_version: None,
-                cloud_tick: 0,
             }),
             ticking: AtomicBool::new(false),
-            syncing: AtomicBool::new(false),
-            drive: Mutex::new(cloud::Drive::default()),
-            cloud_status: Mutex::new(if cloud::enabled() {
-                cloud::Status::Waiting
-            } else {
-                cloud::Status::Off
-            }),
         }
     }
 
@@ -219,12 +206,11 @@ impl Service {
             let mtm = MainThreadMarker::new().expect("UIKit main queue");
             UIApplication::sharedApplication(mtm).applicationState() == UIApplicationState::Active
         });
-        let (became_active, cloud_due) = {
+        let became_active = {
             let mut previous = self.observation.lock().unwrap();
             let became_active = active && !previous.active;
             previous.active = active;
-            previous.cloud_tick = (previous.cloud_tick + 1) % 8;
-            (became_active, became_active || previous.cloud_tick == 0)
+            became_active
         };
         if !active {
             return;
@@ -254,43 +240,6 @@ impl Service {
                 }
             }
         }
-        if cloud_due && cloud::enabled() && !self.syncing.swap(true, Ordering::AcqRel) {
-            let service = self.clone();
-            self.cloud_work.exec_async(move || {
-                let result = service.drive.lock().unwrap().sync(&service.store);
-                if cloud::enabled() {
-                    let status = match result {
-                        Ok((status, _)) => status,
-                        Err(error) => cloud::Status::Error(error.to_string()),
-                    };
-                    service.set_cloud(status);
-                } else {
-                    *service.drive.lock().unwrap() = cloud::Drive::default();
-                }
-                service.syncing.store(false, Ordering::Release);
-            });
-        }
-    }
-
-    fn cloud_fields(&self) -> Value {
-        let status = self.cloud_status.lock().unwrap().clone();
-        let (phase, message) = match &status {
-            cloud::Status::Off => ("off", "仅存储在此设备。"),
-            cloud::Status::Waiting => ("syncing", "正在等待 iCloud 同步…"),
-            cloud::Status::Confirmed => ("synced", "iCloud 同步已确认。"),
-            cloud::Status::Error(error) => ("failed", error.as_str()),
-        };
-        json!({"enabled": cloud::enabled(), "phase": phase, "message": message})
-    }
-
-    fn set_cloud(&self, status: cloud::Status) {
-        let mut current = self.cloud_status.lock().unwrap();
-        if *current == status {
-            return;
-        }
-        *current = status;
-        drop(current);
-        self.send("cloud.changed", self.cloud_fields());
     }
 
     fn publish_version(&self) {
@@ -305,9 +254,17 @@ impl Service {
     fn finish_capture(&self, result: Result<usize>, failed: usize) {
         self.publish_version();
         let (level, message) = match result {
-            Ok(0) if failed == 0 => ("info", "没有新增条目。".to_owned()),
-            Ok(saved) if failed > 0 => ("error", format!("已保存 {saved} 项，{failed} 项未保存。")),
-            Ok(saved) => ("info", format!("已保存 {saved} 项。")),
+            Ok(0) if failed == 0 => ("info", tr("没有新增条目。").to_owned()),
+            Ok(saved) if failed > 0 => ("error", if i18n::is_english() {
+                format!("Saved {saved} items; {failed} could not be saved.")
+            } else {
+                format!("已保存 {saved} 项，{failed} 项未保存。")
+            }),
+            Ok(saved) => ("info", if i18n::is_english() {
+                format!("Saved {saved} items.")
+            } else {
+                format!("已保存 {saved} 项。")
+            }),
             Err(error) => ("error", error.to_string()),
         };
         self.send(
@@ -317,7 +274,7 @@ impl Service {
     }
 
     fn call(&self, method: &str, args: &Value) -> Result<Value> {
-        let id = || numeric_id(&args["id"]).ok_or("无法读取该条目。");
+        let id = || numeric_id(&args["id"]).ok_or(tr("无法读取该条目。"));
         let text = |name: &str| args[name].as_str().unwrap_or_default();
         let operation = match method {
             "history.list" => {
@@ -346,7 +303,7 @@ impl Service {
                 json!({"op":"editClip", "id":id()?, "title":text("title"), "text":args["text"]})
             }
             "history.addToCollection" => {
-                json!({"op":"addClipToCollection", "id":id()?, "collectionId":numeric_id(&args["collectionId"]).ok_or("无法读取该集合。")?})
+                json!({"op":"addClipToCollection", "id":id()?, "collectionId":numeric_id(&args["collectionId"]).ok_or(tr("无法读取该集合。"))?})
             }
             "history.delete" => json!({"op":"delete", "id":id()?}),
             "history.clear" => json!({"op":"clear"}),
@@ -390,7 +347,7 @@ impl Service {
                 if let Some(icon) = icon
                     && !native::valid_icon(icon)
                 {
-                    return Err("请选择预设图标，或输入一个 emoji。".into());
+                    return Err(tr("请选择预设图标，或输入一个 emoji。").into());
                 }
                 json!({"op":"saveCollection", "id":numeric_id(&args["id"]), "name":text("name"), "icon":icon})
             }
@@ -402,58 +359,53 @@ impl Service {
                 };
                 json!({"op":"clearSnippets", "group":group})
             }
-            "cloud.read" => return Ok(self.cloud_fields()),
-            "cloud.update" => {
-                let enabled = args["enabled"] == true;
-                cloud::set_enabled(enabled);
-                self.observation.lock().unwrap().cloud_tick = 7;
-                if !enabled && !self.syncing.load(Ordering::Acquire) {
-                    *self.drive.lock().unwrap() = cloud::Drive::default();
-                }
-                self.set_cloud(if !enabled {
-                    cloud::Status::Off
-                } else if cloud::configured() {
-                    cloud::Status::Waiting
-                } else {
-                    cloud::Status::Error("此构建未配置 iCloud 容器。".into())
-                });
-                return Ok(self.cloud_fields());
-            }
             "settings.read" | "settings.update" => {
                 let state: Value = self.store.call(json!({"op":"settings", "appCapture":args["appAutoCapture"], "keyboardCapture":args["keyboardAutoCapture"]}))?;
                 return Ok(
                     json!({"keyboardAutoCapture": state["keyboardCapture"], "appAutoCapture": state["appCapture"]}),
                 );
             }
-            "permissions.read" => {
-                return Ok(json!({
-                    "keyboardFullAccess": Permission::Keyboard.verified().then_some(true),
-                    "pasteFromOtherApps": Permission::AutomaticPaste.verified().then_some(true),
-                }));
-            }
+            "permissions.read" => return Ok(json!({
+                "keyboardFullAccess": Permission::Keyboard.observed(),
+                "pasteFromOtherApps": Permission::AutomaticPaste.observed(),
+            })),
             "permissions.open" => {
-                clipboard::on_main(|| {
-                    let mtm = MainThreadMarker::new().expect("UIKit main queue");
-                    let app = UIApplication::sharedApplication(mtm);
-                    let url = objc2_foundation::NSURL::URLWithString(&NSString::from_str(
-                        "app-settings:",
-                    ))
-                    .expect("system settings URL");
-                    // Public UIApplication Settings URL and an empty options dictionary.
-                    unsafe {
-                        app.openURL_options_completionHandler(
-                            &url,
-                            &objc2_foundation::NSDictionary::new(),
-                            None,
-                        );
+                let message = match text("permission") {
+                    "keyboard" => {
+                        clipboard::on_main(|| {
+                            let mtm = MainThreadMarker::new().expect("UIKit main queue");
+                            let app = UIApplication::sharedApplication(mtm);
+                            let url = objc2_foundation::NSURL::URLWithString(&NSString::from_str(
+                                "app-settings:",
+                            ))
+                            .expect("system settings URL");
+                            unsafe {
+                                app.openURL_options_completionHandler(
+                                    &url,
+                                    &objc2_foundation::NSDictionary::new(),
+                                    None,
+                                );
+                            }
+                        });
+                        None
                     }
-                });
-                Permission::Keyboard.observe(false);
-                Permission::AutomaticPaste.observe(false);
+                    "paste" => {
+                        if !clipboard::has_supported_content() {
+                            Some(tr("请先从其他 App 复制文本或图片，再点此处请求粘贴权限。"))
+                        } else if clipboard::read().is_some() {
+                            Permission::AutomaticPaste.observe(true);
+                            Some(tr("剪贴板读取成功。"))
+                        } else {
+                            Permission::AutomaticPaste.observe(false);
+                            Some(tr("未能读取剪贴板，请在系统设置中检查粘贴权限。"))
+                        }
+                    }
+                    _ => return Err(tr("无法识别的权限。").into()),
+                };
                 self.send("permissions.changed", json!({}));
-                return Ok(json!({"opened": true}));
+                return Ok(json!({"message": message}));
             }
-            _ => return Err("无法识别的操作。".into()),
+            _ => return Err(tr("无法识别的操作。").into()),
         };
         let result = self.store.call(operation)?;
         if method == "history.clear" || (method == "history.clean" && text("scope") == "all") {
@@ -474,10 +426,10 @@ impl Service {
             } else {
                 (bytes, uti)
             };
-            let entry = clipboard::image_item(bytes.clone(), &uti).ok_or("无法解码图像。")?;
+            let entry = clipboard::image_item(bytes.clone(), &uti).ok_or(tr("无法解码图像。"))?;
             (clipboard::write_image(bytes, uti), entry)
         } else {
-            let text = item["text"].as_str().ok_or("无法读取该文本。")?.to_owned();
+            let text = item["text"].as_str().ok_or(tr("无法读取该文本。"))?.to_owned();
             (
                 clipboard::write_text(text.clone()),
                 ClipboardItem::Text(text),

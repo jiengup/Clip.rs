@@ -1,4 +1,5 @@
 use super::keyboard::Source;
+use crate::i18n::{self, tr};
 use crate::{
     native::{load_bitmap, main_thread, pin, symbol},
     store::{Kind, Result, Store},
@@ -198,7 +199,7 @@ impl Gallery {
         view.setClipsToBounds(true);
         view.setContentInsetAdjustmentBehavior(UIScrollViewContentInsetAdjustmentBehavior::Never);
         view.setShowsHorizontalScrollIndicator(false);
-        super::super::native::label(&view, Some("剪贴板卡片"));
+        super::super::native::label(&view, Some(tr("剪贴板卡片")));
         unsafe {
             view.registerClass_forCellWithReuseIdentifier(
                 Some(UICollectionViewCell::class()),
@@ -209,9 +210,9 @@ impl Gallery {
         view.setDataSource(Some(ProtocolObject::from_ref(&*delegate)));
         if empty {
             let message = match source {
-                Source::History(_) => "还没有可显示的历史",
-                Source::Collection(None) => "在 Clip.rs 主 App 添加常用文字",
-                Source::Collection(Some(_)) => "这个集合还没有内容",
+                Source::History(_) => tr("还没有可显示的历史"),
+                Source::Collection(None) => tr("在 Clip.rs 主 App 添加常用文字"),
+                Source::Collection(Some(_)) => tr("这个集合还没有内容"),
             };
             let empty = text(message, unsafe { UIFontTextStyleSubheadline }, 2);
             empty.setTextAlignment(NSTextAlignment::Center);
@@ -294,7 +295,7 @@ fn configure_cell(cell: &UICollectionViewCell, row: &Row, store: &Store) {
     }
     let label = if row.kind == Kind::Image {
         if row.title.is_empty() {
-            "图片"
+            tr("图片")
         } else {
             &row.title
         }
@@ -329,11 +330,11 @@ fn relative_time(saved: i64) -> String {
         .as_secs() as i64;
     let elapsed = (now - saved).max(0);
     match elapsed {
-        0..60 => format!("{elapsed} 秒前"),
-        60..3600 => format!("{} 分钟前", elapsed / 60),
-        3600..86400 => format!("{} 小时前", elapsed / 3600),
-        86400..2592000 => format!("{} 天前", elapsed / 86400),
-        2592000..31536000 => "不到 1 年前".into(),
-        _ => format!("{} 年前", elapsed / 31536000),
+        0..60 => if i18n::is_english() { format!("{elapsed}s ago") } else { format!("{elapsed} 秒前") },
+        60..3600 => if i18n::is_english() { format!("{}m ago", elapsed / 60) } else { format!("{} 分钟前", elapsed / 60) },
+        3600..86400 => if i18n::is_english() { format!("{}h ago", elapsed / 3600) } else { format!("{} 小时前", elapsed / 3600) },
+        86400..2592000 => if i18n::is_english() { format!("{}d ago", elapsed / 86400) } else { format!("{} 天前", elapsed / 86400) },
+        2592000..31536000 => tr("不到 1 年前").into(),
+        _ => if i18n::is_english() { format!("{}y ago", elapsed / 31536000) } else { format!("{} 年前", elapsed / 31536000) },
     }
 }

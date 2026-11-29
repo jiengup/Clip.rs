@@ -72,13 +72,35 @@ fn text(ordinal: i64, value: &str) -> Json {
 fn remove_schema_v7(database: &Database) {
     database
         .exec(
-            "DROP TRIGGER cloud_clip_update;
-         DROP TABLE snippet_image;
+            "DROP TABLE snippet_image;
          ALTER TABLE clip_event DROP COLUMN search_title;
          ALTER TABLE clip_event DROP COLUMN title;
          PRAGMA user_version = 6;",
         )
         .unwrap();
+}
+
+#[test]
+fn upgrading_existing_history_removes_cloud_metadata_without_losing_clips() {
+    let fixture = Fixture::new();
+    fixture.save("before-upgrade", false, vec![text(0, "kept")]);
+    let db = Database::open(&fixture.database, false).unwrap();
+    db.exec("CREATE TABLE cloud_state (id INTEGER PRIMARY KEY);
+             CREATE TABLE cloud_entity (key TEXT PRIMARY KEY);
+             CREATE TRIGGER cloud_clip_insert AFTER INSERT ON clip_event BEGIN
+               INSERT INTO cloud_entity(key) VALUES ('old');
+             END;
+             PRAGMA user_version = 7;")
+        .unwrap();
+    drop(db);
+
+    assert_eq!(fixture.entries()[0]["preview"], "kept");
+    let db = Database::open(&fixture.database, true).unwrap();
+    let mut rows = db.prepare(
+        "SELECT count(*) FROM sqlite_master WHERE name LIKE 'cloud_%'", &[],
+    ).unwrap();
+    assert!(rows.step().unwrap());
+    assert_eq!(rows.integer(0), 0);
 }
 
 #[test]
@@ -571,72 +593,6 @@ fn collection_icons_migrate_default_and_preserve_emoji() {
 }
 
 #[test]
-fn cloud_replicas_merge_text_images_membership_and_deletions() {
-    let first = Fixture::new();
-    let second = Fixture::new();
-    first.save("first-only", false, vec![text(0, "A")]);
-    second.save("second-only", false, vec![text(0, "B")]);
-    let image = first.dir.path().join("photo.png");
-    fs::write(&image, b"image-attachment").unwrap();
-    first.save(
-        "photo",
-        false,
-        vec![json!({
-            "ordinal": 0, "kind": "image", "path": image,
-            "uti": "public.png", "width": 10, "height": 10,
-        })],
-    );
-    let group =
-        first.request(json!({"op": "saveCollection", "name": "出游", "icon": "🌅"}))["id"].clone();
-    first.request(
-        json!({"op": "saveSnippet", "title": "行程", "text": "正文", "collectionId": group}),
-    );
-
-    let older = first.dir.path().join("older.sqlite");
-    first.request(json!({"op": "cloudExport", "path": older}));
-    let before = second.request(json!({"op": "cloudState"}))["generation"].clone();
-    let merge = second.request(json!({"op": "cloudMerge", "path": older}));
-    assert_eq!(
-        second.request(json!({"op": "cloudMerge", "path": older})),
-        merge
-    );
-    assert_eq!(
-        second.request(json!({"op": "cloudState"}))["generation"],
-        before
-    );
-    assert_eq!(second.entries().len(), 3);
-    let collection = second.request(json!({"op": "collections"}))["items"][0].clone();
-    assert_eq!(collection["icon"], "🌅");
-    let snippets = second.request(json!({"op": "snippets", "collectionId": collection["id"]}));
-    let shortcut = snippets["items"][0]["id"].clone();
-    assert_eq!(snippets["items"][0]["preview"], "正文");
-    let photo = second
-        .entries()
-        .into_iter()
-        .find(|entry| entry["kind"] == "image")
-        .unwrap();
-    let exported = second.dir.path().join("photo-export.png");
-    second.request(json!({"op": "exportImage", "id": photo["id"], "path": exported}));
-    assert_eq!(fs::read(exported).unwrap(), b"image-attachment");
-
-    second.request(json!({"op": "delete", "id": photo["id"]}));
-    second.request(json!({"op": "saveSnippet", "id": shortcut, "title": "行程", "text": "修改", "collectionId": collection["id"]}));
-    let newer = second.dir.path().join("newer.sqlite");
-    second.request(json!({"op": "cloudExport", "path": newer}));
-    first.request(json!({"op": "cloudMerge", "path": newer}));
-    assert_eq!(first.entries().len(), 2);
-    assert!(first.entries().iter().all(|entry| entry["kind"] == "text"));
-    let changed = first.request(json!({"op": "snippets", "collectionId": group}));
-    assert_eq!(changed["items"][0]["preview"], "修改");
-    first.request(json!({"op": "cloudMerge", "path": older}));
-    assert_eq!(first.entries().len(), 2);
-    assert_eq!(
-        first.request(json!({"op": "snippets", "collectionId": group})),
-        changed
-    );
-}
-
-#[test]
 fn editing_a_history_entry_preserves_other_events_with_the_same_text() {
     let fixture = Fixture::new();
     fixture.save("first", false, vec![text(0, "原文")]);
@@ -748,48 +704,6 @@ fn collection_copies_keep_originals_and_report_text_and_image_bytes() {
             ],
         })
     );
-}
-
-#[test]
-fn schema_six_archives_merge_before_syncing_edited_history_and_collection_images() {
-    let first = Fixture::new();
-    let second = Fixture::new();
-    let group = first.request(json!({"op": "saveCollection", "name": "旅行"}))["id"].clone();
-    first.save("text", false, vec![text(0, "原文")]);
-    let original = first.dir.path().join("photo.png");
-    fs::write(&original, b"photo").unwrap();
-    first.save("photo", false, vec![json!({
-        "ordinal": 0, "kind": "image", "path": original, "uti": "public.png", "width": 10, "height": 20,
-    })]);
-    let new_schema = first.dir.path().join("older.sqlite");
-    first.request(json!({"op": "cloudExport", "path": new_schema}));
-    let old_schema = CString::new(new_schema.as_os_str().as_bytes()).unwrap();
-    remove_schema_v7(&Database::open(&old_schema, false).unwrap());
-    second.request(json!({"op": "cloudMerge", "path": new_schema}));
-
-    let group_on_second = &second.request(json!({"op": "collections"}))["items"][0]["id"];
-    let entries = second.entries();
-    let photo = &entries[0]["id"];
-    let text = &entries[1]["id"];
-    second.request(json!({"op": "editClip", "id": text, "title": "新标题", "text": "新内容"}));
-    second.request(
-        json!({"op": "addClipToCollection", "id": photo, "collectionId": group_on_second}),
-    );
-    second.request(json!({"op": "delete", "id": photo}));
-    let newer = second.dir.path().join("newer.sqlite");
-    second.request(json!({"op": "cloudExport", "path": newer}));
-    first.request(json!({"op": "cloudMerge", "path": newer}));
-
-    let entries = first.entries();
-    assert_eq!(entries.len(), 1);
-    assert_eq!(entries[0]["title"], "新标题");
-    assert_eq!(entries[0]["preview"], "新内容");
-    let snippets = first.request(json!({"op": "snippets", "collectionId": group}));
-    assert_eq!(snippets["items"][0]["kind"], "image");
-    let exported = first.dir.path().join("replica-photo.png");
-    first
-        .request(json!({"op": "snippetImage", "id": snippets["items"][0]["id"], "path": exported}));
-    assert_eq!(fs::read(exported).unwrap(), b"photo");
 }
 
 #[test]

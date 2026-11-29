@@ -1,4 +1,5 @@
 use super::{action, add_action, load_bitmap, main_thread, symbol};
+use crate::i18n::{self, tr};
 use crate::store::Store;
 use block2::{DynBlock, RcBlock};
 use nsh_platform_ios::{ComponentContext, NativeComponent};
@@ -36,7 +37,7 @@ impl Row {
         let image = data["kind"] == "image";
         let title = data["title"].as_str().unwrap_or_else(|| {
             if image {
-                "图片"
+                tr("图片")
             } else {
                 data["preview"].as_str().unwrap_or_default()
             }
@@ -107,7 +108,7 @@ define_class!(
                     swipe(
                         data,
                         &id,
-                        "编辑",
+                        tr("编辑"),
                         "pencil",
                         "edit",
                         &UIColor::systemBlueColor(),
@@ -115,7 +116,7 @@ define_class!(
                     swipe(
                         data,
                         &id,
-                        "添加",
+                        tr("添加"),
                         "folder.badge.plus",
                         "add",
                         &UIColor::systemGrayColor(),
@@ -135,7 +136,7 @@ define_class!(
                 let remove = swipe(
                     &self.ivars().rows,
                     &id,
-                    "删除",
+                    tr("删除"),
                     "trash",
                     "delete",
                     &UIColor::systemRedColor(),
@@ -155,9 +156,9 @@ define_class!(
                 let data = self.ivars().rows.clone();
                 let options = RcBlock::new(move |_: NonNull<NSArray<UIMenuElement>>| {
                     let actions = [
-                        ("编辑", "pencil", "edit"),
-                        ("添加到集合", "folder.badge.plus", "add"),
-                        ("删除", "trash", "delete"),
+                        (tr("编辑"), "pencil", "edit"),
+                        (tr("添加到集合"), "folder.badge.plus", "add"),
+                        (tr("删除"), "trash", "delete"),
                     ]
                     .map(|(title, icon, event)| {
                         let id = id.clone();
@@ -263,7 +264,7 @@ impl HistoryList {
         }
         let date = NSDateFormatter::new();
         date.setLocale(Some(&NSLocale::localeWithLocaleIdentifier(
-            &NSString::from_str("zh_CN"),
+            &NSString::from_str(if i18n::is_english() { "en_US" } else { "zh_CN" }),
         )));
         date.setDateStyle(NSDateFormatterStyle::MediumStyle);
         date.setTimeStyle(NSDateFormatterStyle::ShortStyle);

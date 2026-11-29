@@ -36,10 +36,10 @@ SDKROOT="$(xcrun --sdk "$platform" --show-sdk-path)" \
 
 binaries="$project_dir/crates/target/$target/$binary_profile"
 mkdir -p "$app/PlugIns/Keyboard.appex" "$app/PlugIns/SaveAction.appex"
+rm -rf "$app/Settings.bundle"
 cp "$binaries/clip-history-app" "$app/ClipHistoryRust"
 cp "$binaries/keyboard" "$app/PlugIns/Keyboard.appex/keyboard"
 cp "$binaries/share" "$app/PlugIns/SaveAction.appex/share"
-cp -R resources/ios/Settings.bundle "$app/"
 
 icon_info=$(mktemp "$project_dir/DerivedData/cliphistory-icons.XXXXXX")
 trap 'rm -f "$icon_info"' EXIT HUP INT TERM
@@ -58,7 +58,6 @@ app, platform, bundle_id, icon_info = sys.argv[1:]
 app = Path(app)
 device = platform == "iPhoneOS"
 group = "group." + bundle_id
-container = os.environ.get("CLIP_HISTORY_ICLOUD_CONTAINER", "iCloud." + bundle_id) if device else None
 
 for source, path, suffix, extension in (
     ("Info", app, "", ""),
@@ -70,34 +69,18 @@ for source, path, suffix, extension in (
     info["CFBundleSupportedPlatforms"] = [platform]
     info["ClipHistoryAppGroup"] = group
     if device:
-        info["CFBundleDisplayName"] = "存到 Clip.rs" if extension == "分享" else "Clip.rs"
+        # SideStore uses the display name when registering each extension App ID.
+        # Apple's appIdName parameter rejects non-ASCII names in this flow.
+        info["CFBundleDisplayName"] = "Save to Clip.rs" if extension == "分享" else "Clip.rs"
         info["CFBundleName"] = "Clip.rs"
     if not extension:
         info.update(plistlib.loads(Path(icon_info).read_bytes()))
         info["UISupportedInterfaceOrientations"] = ["UIInterfaceOrientationPortrait"]
-        if container:
-            info["ClipHistoryCloudContainer"] = container
-            info["NSUbiquitousContainers"] = {container: {
-                "NSUbiquitousContainerIsDocumentScopePublic": True,
-                "NSUbiquitousContainerName": "Clip.rs",
-                "NSUbiquitousContainerSupportedFolderLevels": "None",
-            }}
-            info["UTExportedTypeDeclarations"] = [{
-                "UTTypeIdentifier": bundle_id + ".replica",
-                "UTTypeDescription": "Clip.rs iCloud Replica",
-                "UTTypeConformsTo": ["public.data"],
-                "UTTypeTagSpecification": {"public.filename-extension": ["cliphistory"]},
-            }]
     (path / "Info.plist").write_bytes(plistlib.dumps(info))
 
 if device:
     shared = {"com.apple.security.application-groups": [group]}
-    cloud = {
-        "com.apple.developer.icloud-container-identifiers": [container],
-        "com.apple.developer.ubiquity-container-identifiers": [container],
-        "com.apple.developer.icloud-services": ["CloudDocuments"],
-    }
-    (app.parent / "Clip.rs-App.entitlements").write_bytes(plistlib.dumps({**shared, **cloud}))
+    (app.parent / "Clip.rs-App.entitlements").write_bytes(plistlib.dumps(shared))
     (app.parent / "Clip.rs-Extensions.entitlements").write_bytes(plistlib.dumps(shared))
 PYTHON
 
@@ -105,5 +88,11 @@ if [ "$platform" = iphonesimulator ]; then
     codesign --force --sign - --entitlements resources/ios/AppGroup.entitlements "$app/PlugIns/Keyboard.appex"
     codesign --force --sign - --entitlements resources/ios/AppGroup.entitlements "$app/PlugIns/SaveAction.appex"
     codesign --force --sign - --entitlements resources/ios/AppGroup.entitlements "$app"
+else
+    # SideStore discovers requested capabilities from the bundle's signature.
+    # These ad-hoc signatures are replaced when SideStore provisions the app.
+    codesign --force --sign - --entitlements "$app/../Clip.rs-Extensions.entitlements" "$app/PlugIns/Keyboard.appex"
+    codesign --force --sign - --entitlements "$app/../Clip.rs-Extensions.entitlements" "$app/PlugIns/SaveAction.appex"
+    codesign --force --sign - --entitlements "$app/../Clip.rs-App.entitlements" "$app"
 fi
 printf '%s\n' "$app"

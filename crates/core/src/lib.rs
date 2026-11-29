@@ -181,13 +181,6 @@ enum Request {
     },
     Clear,
     HistoryManagement,
-    CloudState,
-    CloudExport {
-        path: PathBuf,
-    },
-    CloudMerge {
-        path: PathBuf,
-    },
     SetRetention {
         max_records: Option<i64>,
         max_days: Option<i64>,
@@ -254,7 +247,6 @@ impl Request {
                 | Self::SetRetention { .. }
                 | Self::MaintainHistory
                 | Self::CleanHistory { .. }
-                | Self::CloudMerge { .. }
                 | Self::Settings { .. }
                 | Self::SaveSnippet { .. }
                 | Self::DeleteSnippet { .. }
@@ -313,9 +305,6 @@ fn execute(path: &CStr, read_only: bool, request: Request) -> Result<Json> {
             history.compact_history();
             Ok(json!(state))
         }
-        Request::CloudState => history.cloud_state(),
-        Request::CloudExport { path } => history.export_cloud(&path),
-        Request::CloudMerge { path } => Ok(json!(history.merge_cloud(&path)?)),
         Request::HistoryManagement => history.history_management(),
         Request::SetRetention {
             max_records,

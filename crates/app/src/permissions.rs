@@ -16,19 +16,17 @@ impl Permission {
         }
     }
 
-    pub fn verified(self) -> bool {
-        shared_defaults()
-            .is_some_and(|defaults| defaults.boolForKey(&NSString::from_str(self.key())))
+    pub fn observed(self) -> Option<bool> {
+        let defaults = shared_defaults()?;
+        let key = NSString::from_str(self.key());
+        defaults.objectForKey(&key)?;
+        Some(defaults.boolForKey(&key))
     }
 
     pub fn observe(self, successful: bool) {
         if let Some(defaults) = shared_defaults() {
             let key = NSString::from_str(self.key());
-            if successful {
-                defaults.setBool_forKey(true, &key);
-            } else {
-                defaults.removeObjectForKey(&key);
-            }
+            defaults.setBool_forKey(successful, &key);
         }
     }
 }

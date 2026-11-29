@@ -1,9 +1,9 @@
 #[cfg(target_os = "ios")]
 pub mod clipboard;
 #[cfg(target_os = "ios")]
-mod cloud;
-#[cfg(target_os = "ios")]
 mod permissions;
+#[cfg(target_os = "ios")]
+mod i18n;
 #[cfg(any(target_os = "ios", test))]
 #[cfg_attr(not(target_os = "ios"), allow(dead_code))]
 mod store;

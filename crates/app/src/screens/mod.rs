@@ -5,6 +5,7 @@ mod settings;
 mod symbol_groups;
 
 use crate::host::Service;
+use crate::i18n::{self, Language, tr};
 use components::*;
 use nsh_core::{
     element::{AnyValue, PropError, PropSpec, Root, TsTypes},
@@ -79,7 +80,7 @@ impl Component for App {
             service,
             version: signal(0),
             permissions_changed: signal(0),
-            cloud: signal(Value::Null),
+            language: signal(i18n::refresh()),
             toast: signal(None),
             toast_revision: signal(0),
             opacity: animated_value(0.0),
@@ -100,9 +101,9 @@ impl Component for App {
                         listener.version.update(|n| *n += 1)
                     }
                     Ok(("app.active" | "permissions.changed", _)) => {
-                        listener.permissions_changed.update(|n| *n += 1)
+                        listener.permissions_changed.update(|n| *n += 1);
+                        listener.language.set(i18n::refresh());
                     }
-                    Ok(("cloud.changed", data)) => listener.cloud.set(data),
                     Ok(_) => {}
                     Err(tokio::sync::broadcast::error::RecvError::Closed) => break,
                 }
@@ -115,22 +116,41 @@ impl Component for App {
         let settings = ctx.clone();
         let toast = ctx.toast;
         let opacity = ctx.opacity;
+        let language = ctx.language;
         let hide_tabs = move || tab.get() == 0 && history_detail.get();
         view().classes("flex-1 bg-background")
             .inset_padding(safe_area)
             .child(view().classes("relative flex-1")
-                .child(when(move || tab.get() == 0, move || history::build(history.clone())))
-                .child(when(move || tab.get() == 1, move || collections::build(collections::CollectionsScreen::new(collections.clone()))))
-                .child(when(move || tab.get() == 2, move || settings::build(settings.clone())))
+                .child(when(move || tab.get() == 0, move || {
+                    let history = history.clone();
+                    dynamic(move || {
+                        language.get();
+                        history::build(history.clone())
+                    })
+                }))
+                .child(when(move || tab.get() == 1, move || {
+                    let collections = collections.clone();
+                    dynamic(move || {
+                        language.get();
+                        collections::build(collections::CollectionsScreen::new(collections.clone()))
+                    })
+                }))
+                .child(when(move || tab.get() == 2, move || {
+                    let settings = settings.clone();
+                    dynamic(move || {
+                        language.get();
+                        settings::build(settings.clone())
+                    })
+                }))
                 .child(when(move || !hide_tabs(), move ||
                     view().classes("absolute bottom-0 left-0 right-0 h-[82px]")
                         .pointer_events(PointerEvents::BoxNone)
                         .child(native("NativeTabBar").classes("flex-1")
-                            .prop("tabs", json!([
-                                {"label":"历史","icon":"clock"},
-                                {"label":"集合","icon":"folder"},
-                                {"label":"设置","icon":"gearshape"}
-                            ]))
+                            .prop("tabs", move || { language.get(); json!([
+                                {"label":tr("历史"),"icon":"clock"},
+                                {"label":tr("集合"),"icon":"folder"},
+                                {"label":tr("设置"),"icon":"gearshape"}
+                            ]) })
                             .prop("index", move || json!(tab.get()))
                             .on_native_event(move |event: &NativeEvent| {
                                 if let Some(next) = event.data["index"].as_i64() { tab.set(next); }
@@ -147,7 +167,8 @@ impl Component for App {
                                 .child(icon(json!(if error { "exclamationmark.circle" } else { "info.circle" }), "h-4 w-4 shrink-0"))
                                 .child(text(message).classes(if error { "flex-1 text-sm text-destructive" } else { "flex-1 text-sm text-foreground" }))
                         )))
-                )))
+                ))
+            )
     }
 }
 
@@ -156,7 +177,7 @@ struct AppContext {
     service: Arc<Service>,
     version: Signal<u64>,
     permissions_changed: Signal<u64>,
-    cloud: Signal<Value>,
+    language: Signal<Language>,
     toast: Signal<Option<(String, bool)>>,
     toast_revision: Signal<u64>,
     opacity: AnimatedValue,

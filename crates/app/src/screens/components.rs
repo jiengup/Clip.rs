@@ -63,7 +63,7 @@ pub fn back_header(
 ) -> View {
     let header = view()
         .classes("min-h-12 flex-row items-center gap-3 px-5 pb-3 pt-3")
-        .child(glass_button("chevron.left", "返回", "go-back", back));
+        .child(glass_button("chevron.left", tr("返回"), "go-back", back));
     if large {
         header.child(large_title(title))
     } else {
@@ -97,7 +97,7 @@ pub fn search(label: &'static str, id: &str, query: Signal<String>) -> View {
                 view()
                     .classes("h-11 w-11 items-center justify-center")
                     .role(AccessibilityRole::Button)
-                    .label("清除搜索")
+                    .label(tr("清除搜索"))
                     .on_press(move || query.set(String::new()))
                     .child(
                         icon(json!("xmark.circle.fill"), "h-4 w-4")
@@ -177,8 +177,8 @@ pub fn cancel_delete(
         .title(title)
         .description(message)
         .action_sheet()
-        .cancel("cancel", "取消")
-        .destructive("delete", "删除")
+        .cancel("cancel", tr("取消"))
+        .destructive("delete", tr("删除"))
         .show();
     async move {
         answer

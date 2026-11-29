@@ -124,17 +124,17 @@ impl CollectionsScreen {
         let task = async move {
             let (title, prompt, method, message) = if collection {
                 (
-                    "删除这个集合？",
-                    "其中的内容会保留在「全部内容」。",
+                    tr("删除这个集合？"),
+                    tr("其中的内容会保留在「全部内容」。"),
                     "collections.delete",
-                    "集合已删除。",
+                    tr("集合已删除。"),
                 )
             } else {
                 (
-                    "删除这条内容？",
-                    "删除后，将无法再从键盘的「集合」中粘贴。",
+                    tr("删除这条内容？"),
+                    tr("删除后，将无法再从键盘的「集合」中粘贴。"),
                     "snippets.delete",
-                    "内容已删除。",
+                    tr("内容已删除。"),
                 )
             };
             if cancel_delete(title, prompt).await
@@ -217,18 +217,18 @@ fn header(
 
 fn back_button(model: &CollectionsScreen) -> NativeView {
     let model = model.clone();
-    glass_button("chevron.left", "返回", "collections-back", move || {
+    glass_button("chevron.left", tr("返回"), "collections-back", move || {
         model.pop()
     })
 }
 
 fn menu_items(id: &str, index: bool) -> Value {
     let extra = if id.is_empty() {
-        json!({"id":"new", "label":"新建集合", "icon":"folder.badge.plus"})
+        json!({"id":"new", "label":tr("新建集合"), "icon":"folder.badge.plus"})
     } else {
-        json!({"id":"edit", "label":"编辑集合", "icon":"pencil"})
+        json!({"id":"edit", "label":tr("编辑集合"), "icon":"pencil"})
     };
-    let text = json!({"id":"text", "label":"添加常用文本", "icon":"square.and.pencil"});
+    let text = json!({"id":"text", "label":tr("添加常用文本"), "icon":"square.and.pencil"});
     if index {
         json!([extra, text])
     } else {
@@ -241,7 +241,7 @@ fn index(model: CollectionsScreen) -> View {
     let rows = model.rows;
     let filtered = computed(move || {
         let search = query.get().trim().to_lowercase();
-        std::iter::once(json!({"id":"", "name":"全部内容", "icon":"tray.full"}))
+        std::iter::once(json!({"id":"", "name":tr("全部内容"), "icon":"tray.full"}))
             .chain(rows.get())
             .filter(|entry| {
                 search.is_empty() || string(entry, "name").to_lowercase().contains(&search)
@@ -256,11 +256,11 @@ fn index(model: CollectionsScreen) -> View {
     view()
         .classes("flex-1 bg-background")
         .child(header(
-            "集合",
+            tr("集合"),
             None,
             Some(menu(
                 "plus",
-                "新建",
+                tr("新建"),
                 "collections-add",
                 menu_items("", true),
                 move |id| {
@@ -271,7 +271,7 @@ fn index(model: CollectionsScreen) -> View {
                     })
                 },
             )),
-            Some(search("搜索集合", "collections-search", query)),
+            Some(search(tr("搜索集合"), "collections-search", query)),
         ))
         .child(
             virtual_list(
@@ -300,11 +300,11 @@ fn index(model: CollectionsScreen) -> View {
             .keyboard_dismiss_mode(KeyboardDismissMode::OnDrag)
             .refreshing(model.refreshing)
             .on_refresh(move || refresh.refresh())
-            .empty(text("没有匹配的集合").classes("px-5 py-10 text-center text-muted-foreground"))
+            .empty(text(tr("没有匹配的集合")).classes("px-5 py-10 text-center text-muted-foreground"))
             .footer(when(failed, move || {
                 let retry = retry.clone();
                 action_button(
-                    "重试",
+                    tr("重试"),
                     Tone::Normal,
                     false,
                     "retry-collections",
@@ -439,13 +439,13 @@ fn contents(model: CollectionsScreen, key: u64, id: String) -> View {
                     items
                         .iter()
                         .find(|item| item["id"].as_str() == Some(&selected_id))
-                        .map_or_else(|| "全部内容".to_owned(), |item| string(item, "name"))
+                        .map_or_else(|| tr("全部内容").to_owned(), |item| string(item, "name"))
                 }))
             },
             Some(back_button(&model)),
             Some(menu(
                 "plus",
-                "新建",
+                tr("新建"),
                 "collections-add",
                 choices,
                 move |choice| {
@@ -467,7 +467,7 @@ fn contents(model: CollectionsScreen, key: u64, id: String) -> View {
                     editor.push(route);
                 },
             )),
-            Some(search("搜索集合内容", "collections-search", query)),
+            Some(search(tr("搜索集合内容"), "collections-search", query)),
         ))
         .child(
             virtual_list(
@@ -502,11 +502,11 @@ fn contents(model: CollectionsScreen, key: u64, id: String) -> View {
                 move || {
                     text(move || {
                         SharedString::from(if failed.get() {
-                            "无法读取集合内容"
+                            tr("无法读取集合内容")
                         } else if query.with(|q| !q.is_empty()) {
-                            "没有匹配的内容"
+                            tr("没有匹配的内容")
                         } else {
-                            "还没有内容"
+                            tr("还没有内容")
                         })
                     })
                     .classes("px-5 py-10 text-center text-muted-foreground")
@@ -520,9 +520,9 @@ fn contents(model: CollectionsScreen, key: u64, id: String) -> View {
                         let retry = retry.clone();
                         action_button(
                             if failed.get() {
-                                "重试"
+                                tr("重试")
                             } else {
-                                "载入更多"
+                                tr("载入更多")
                             },
                             Tone::Normal,
                             loading,
@@ -541,7 +541,7 @@ fn snippet_row(item: Value, page: Contents) -> View {
     let image = item["kind"] == "image";
     let raw_title = string(&item, "title");
     let title = if image && raw_title.is_empty() {
-        "图片".into()
+        tr("图片").into()
     } else {
         raw_title
     };
@@ -566,14 +566,14 @@ fn snippet_row(item: Value, page: Contents) -> View {
                 .child((!title.is_empty()).then(|| text(title).classes("text-base font-medium text-card-foreground").number_of_lines(1u32)))
                 .child((!image).then(|| text(preview).classes(preview_style).number_of_lines(2u32)))))
         .child(view().classes("h-11 w-11 items-center justify-center rounded-full active:bg-accent")
-            .role(AccessibilityRole::Button).label(if image { "复制图片" } else { "复制文字" })
+            .role(AccessibilityRole::Button).label(if image { tr("复制图片") } else { tr("复制文字") })
             .child(icon(json!("doc.on.doc"), "h-5 w-5"))
             .on_press(move || {
                 let copy = copy.clone();
                 let id = id.clone();
                 spawn(async move {
                     if copy.get("snippets.copy", json!({"id": id})).await.is_some() {
-                        copy.info(if image { "图片已复制，在目标 App 中选择粘贴。" } else { "已复制。" });
+                        copy.info(if image { tr("图片已复制，在目标 App 中选择粘贴。") } else { tr("已复制。") });
                     }
                 });
             }))
@@ -627,7 +627,7 @@ fn collection_editor(model: CollectionsScreen, key: u64, item: Value) -> View {
             .classes("flex-row gap-2")
             .children(row.into_iter().map(move |(name, label)| {
                 let model = model.clone();
-                symbols_button(name, label, selected, move || {
+                symbols_button(name, tr(label), selected, move || {
                     if name == "plus" {
                         model.push(Route::Symbols(selected, field));
                     } else {
@@ -638,17 +638,17 @@ fn collection_editor(model: CollectionsScreen, key: u64, item: Value) -> View {
             }))
     });
     view().classes("flex-1 bg-background")
-        .child(header(if existing { "编辑集合" } else { "新建集合" }, Some(back_button(&model)), None, None))
+        .child(header(if existing { tr("编辑集合") } else { tr("新建集合") }, Some(back_button(&model)), None, None))
         .child(scroll().classes("flex-1").keyboard_dismiss_mode(KeyboardDismissMode::OnDrag)
             .keyboard_taps(KeyboardTaps::Handled)
             .child(view().classes("gap-3 px-5 pb-24")
-                .child(text("名称").classes("font-semibold text-foreground"))
-                .child(input_field("名称", "例如工作或旅行", name, false))
-                .child(text("图标").classes("font-semibold text-foreground"))
+                .child(text(tr("名称")).classes("font-semibold text-foreground"))
+                .child(input_field(tr("名称"), tr("例如工作或旅行"), name, false))
+                .child(text(tr("图标")).classes("font-semibold text-foreground"))
                 .children(rows)
                 .child(view().classes("min-h-12 flex-row items-center rounded-xl bg-card")
                     .child(nsh_core::element::input().classes("min-h-12 min-w-0 flex-1 px-4 text-base text-foreground")
-                        .label("自定义图标").placeholder("输入 SF Symbols 名称或 emoji").value(field)
+                        .label(tr("自定义图标")).placeholder(tr("输入 SF Symbols 名称或 emoji")).value(field)
                         .auto_capitalize(AutoCapitalize::None).auto_correct(false)
                         .on_change(move |value: &str| {
                             field.set(value.to_owned());
@@ -656,14 +656,14 @@ fn collection_editor(model: CollectionsScreen, key: u64, item: Value) -> View {
                         }))
                     .child(when(move || selected.with(|value| !value.is_empty() && !PRESETS.iter().flatten().any(|(id, _)| *id == value)),
                         move || icon(move || json!(selected.get()), "mr-4 h-5 w-5"))))
-                .child(action_button("保存", Tone::Primary, move || busy.get() || name.with(|name| name.trim().is_empty()),
+                .child(action_button(tr("保存"), Tone::Primary, move || busy.get() || name.with(|name| name.trim().is_empty()),
                     "save-collection", move || {
                         let icon = selected.get_untracked();
                         save.save("collections.save", json!({"id": id, "name": name.get_untracked().trim(),
                             "icon": if icon.trim().is_empty() { "folder" } else { icon.trim() }}),
-                            key, if existing { "集合已更新。" } else { "集合已创建。" });
+                            key, if existing { tr("集合已更新。") } else { tr("集合已创建。") });
                     }))
-                .child(existing.then(|| action_button("删除集合", Tone::Danger, busy, "delete-collection",
+                .child(existing.then(|| action_button(tr("删除集合"), Tone::Danger, busy, "delete-collection",
                     move || remove.delete(delete_id.clone(), true, key))))))
 }
 
@@ -688,35 +688,35 @@ fn snippet_editor(model: CollectionsScreen, key: u64, item: Value) -> View {
         )
     });
     view().classes("flex-1 bg-background")
-        .child(header(if !existing { "添加常用文本" } else if image { "编辑图片" } else { "编辑文本" },
+        .child(header(if !existing { tr("添加常用文本") } else if image { tr("编辑图片") } else { tr("编辑文本") },
             Some(back_button(&model)), None, None))
         .child(scroll().classes("flex-1").keyboard_dismiss_mode(KeyboardDismissMode::OnDrag).keyboard_taps(KeyboardTaps::Handled)
             .child(view().classes("gap-3 px-5 pb-24")
-                .child(text("标题（可选）").classes("font-semibold text-foreground"))
-                .child(input_field("标题", "例如配送地址", title, false))
+                .child(text(tr("标题（可选）")).classes("font-semibold text-foreground"))
+                .child(input_field(tr("标题"), tr("例如配送地址"), title, false))
                 .child(image_view)
                 .child((!image).then(|| view().classes("gap-3")
-                    .child(text("正文").classes("font-semibold text-foreground"))
-                    .child(input_field("正文", "输入要粘贴的常用文本", body, true))))
-                .child(text("集合").classes("font-semibold text-foreground"))
+                    .child(text(tr("正文")).classes("font-semibold text-foreground"))
+                    .child(input_field(tr("正文"), tr("输入要粘贴的常用文本"), body, true))))
+                .child(text(tr("集合")).classes("font-semibold text-foreground"))
                 .child(view().classes("min-h-12 rounded-xl bg-card px-4").child(
-                    menu("chevron.up.chevron.down", "集合", "snippet-collections", move || {
+                    menu("chevron.up.chevron.down", tr("集合"), "snippet-collections", move || {
                         let selected = collection.get();
-                        json!(std::iter::once(json!({"id":"", "label":"未分组", "selected": selected.is_empty()}))
+                        json!(std::iter::once(json!({"id":"", "label":tr("未分组"), "selected": selected.is_empty()}))
                             .chain(collections.with(|items| items.iter().map(|item| json!({
                                 "id": item["id"], "label": item["name"], "icon": item["icon"], "selected": item["id"].as_str() == Some(&selected)
                             })).collect::<Vec<_>>())).collect::<Vec<_>>())
                     }, move |id| collection.set(id.to_owned()))
                     .classes("h-12 w-full")
                     .prop("title", move || json!(collections.with(|items|
-                        items.iter().find(|item| item["id"].as_str() == Some(&collection.get())).map_or_else(|| "未分组".to_owned(), |item| string(item, "name"))
+                        items.iter().find(|item| item["id"].as_str() == Some(&collection.get())).map_or_else(|| tr("未分组").to_owned(), |item| string(item, "name"))
                     )))
                     .prop("disabled", move || json!(busy.get() || collections.with(Vec::is_empty)))
                 ))
-                .child(action_button("保存", Tone::Primary, move || busy.get() || (!image && body.with(|text| text.trim().is_empty())),
+                .child(action_button(tr("保存"), Tone::Primary, move || busy.get() || (!image && body.with(|text| text.trim().is_empty())),
                     "save-snippet", move || save.save("snippets.save", json!({"id": id, "title": title.get_untracked().trim(),
-                        "text": body.get_untracked(), "collectionId": collection.get_untracked()}), key, "内容已保存。")))
-                .child(existing.then(|| action_button("删除", Tone::Danger, busy, "delete-snippet",
+                        "text": body.get_untracked(), "collectionId": collection.get_untracked()}), key, tr("内容已保存。"))))
+                .child(existing.then(|| action_button(tr("删除"), Tone::Danger, busy, "delete-snippet",
                     move || remove.delete(delete_id.clone(), false, key))))))
 }
 
@@ -758,16 +758,18 @@ fn symbols(model: CollectionsScreen, selected: Signal<String>, field: Signal<Str
             .filter(|(name, _)| *name != "plus")
             .collect::<Vec<_>>();
         let mut known = std::collections::HashSet::new();
-        for (title, items) in std::iter::once(("常用", presets.as_slice()))
+        for (title, items) in std::iter::once((tr("常用"), presets.as_slice()))
             .chain(super::symbol_groups::GROUPS.iter().copied())
         {
+            let title = tr(title);
             known.extend(items.iter().map(|&(name, _)| name));
             let filtered = items
                 .iter()
                 .filter(|(name, label)| {
-                    title.contains(&query) || name.contains(&query) || label.contains(&query)
+                    title.to_lowercase().contains(&query) || name.contains(&query)
+                        || label.contains(&query) || tr(label).to_lowercase().contains(&query)
                 })
-                .map(|(name, label)| ((*name).to_owned(), (*label).to_owned()))
+                .map(|(name, label)| ((*name).to_owned(), tr(label).to_owned()))
                 .collect::<Vec<_>>();
             append_symbols(&mut browser, title, filtered);
         }
@@ -778,17 +780,17 @@ fn symbols(model: CollectionsScreen, selected: Signal<String>, field: Signal<Str
                 .map(|name| (name.clone(), name.clone()))
                 .collect::<Vec<_>>()
         });
-        append_symbols(&mut browser, "所有系统图标", matches);
+        append_symbols(&mut browser, tr("所有系统图标"), matches);
         browser
     });
     let browser = model.clone();
     view()
         .classes("flex-1 bg-background")
         .child(header(
-            "选取图标",
+            tr("选取图标"),
             Some(back_button(&model)),
             None,
-            Some(search("搜索图标", "collection-icon-search", query)),
+            Some(search(tr("搜索图标"), "collection-icon-search", query)),
         ))
         .child(
             virtual_list(
@@ -831,7 +833,7 @@ fn symbols(model: CollectionsScreen, selected: Signal<String>, field: Signal<Str
             .keyboard_dismiss_mode(KeyboardDismissMode::OnDrag)
             .keyboard_taps(KeyboardTaps::Handled)
             .content_padding_bottom(px(96.0))
-            .empty(text("没有匹配的图标").classes("px-5 py-10 text-center text-muted-foreground")),
+            .empty(text(tr("没有匹配的图标")).classes("px-5 py-10 text-center text-muted-foreground")),
         )
 }
 

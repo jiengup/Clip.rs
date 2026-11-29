@@ -1,4 +1,5 @@
 use crate::{
+    i18n::{self, tr},
     clipboard::load_slots,
     native::{add_action, main_thread},
     store::{ClipboardItem, Store},
@@ -51,6 +52,7 @@ define_class!(
         #[unsafe(method(viewDidAppear:))]
         fn did_appear(&self, animated: bool) {
             let _: () = unsafe { msg_send![super(self), viewDidAppear: animated] };
+            i18n::refresh();
             if let Some(view) = self.panel() && view.tag() == 0 {
                 view.setTag(1);
                 self.begin();
@@ -105,9 +107,9 @@ impl Share {
             stack.addArrangedSubview(&spinner);
         } else {
             if retry {
-                stack.addArrangedSubview(&self.button("重试未保存的条目", Self::save));
+                stack.addArrangedSubview(&self.button(tr("重试未保存的条目"), Self::save));
             }
-            stack.addArrangedSubview(&self.button("完成", Self::finish));
+            stack.addArrangedSubview(&self.button(tr("完成"), Self::finish));
         }
     }
 
@@ -125,7 +127,7 @@ impl Share {
 
     fn begin(&self) {
         let Some(context) = self.extensionContext() else {
-            self.draw("无法读取分享内容。", false, false);
+            self.draw(tr("无法读取分享内容。"), false, false);
             return;
         };
         let store = match Store::open_shared() {
@@ -163,7 +165,7 @@ impl Share {
             }
         }
         if attachments.is_empty() && standalone.is_empty() {
-            self.draw("没有可保存的文字或图片。", false, false);
+            self.draw(tr("没有可保存的文字或图片。"), false, false);
         } else if let Some(panel) = self.panel() {
             panel.ivars().replace(Some(Batch {
                 store,
@@ -179,7 +181,7 @@ impl Share {
         let Some(mut batch) = self.panel().and_then(|panel| panel.ivars().take()) else {
             return;
         };
-        self.draw("正在保存到 Clip.rs…", true, false);
+        self.draw(tr("正在保存到 Clip.rs…"), true, false);
         let providers = NSArray::from_retained_slice(
             &batch
                 .attachments
@@ -230,7 +232,11 @@ impl Share {
                             .collect();
                         panel.ivars().replace(Some(batch));
                         controller.draw(
-                            &format!("{count} 项未保存。部分来源内容暂时无法读取。"),
+                            &if i18n::is_english() {
+                                format!("{count} items were not saved. Some shared content is temporarily unavailable.")
+                            } else {
+                                format!("{count} 项未保存。部分来源内容暂时无法读取。")
+                            },
                             false,
                             true,
                         );
