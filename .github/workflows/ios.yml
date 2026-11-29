@@ -1,0 +1,43 @@
+name: iOS release build
+
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-26
+    timeout-minutes: 30
+    env:
+      RUSTUP_TOOLCHAIN: stable
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Install Rust
+        run: rustup toolchain install stable --profile minimal --target aarch64-apple-ios
+
+      - name: Test Rust workspace
+        run: cargo test --manifest-path crates/Cargo.toml --workspace --locked
+
+      - name: Build and package unsigned IPA
+        shell: bash
+        run: |
+          app=$(./scripts/prepare-rust-ios.sh device)
+          staging=$(mktemp -d)
+          trap 'rm -rf "$staging"' EXIT
+          mkdir "$staging/Payload"
+          ditto "$app" "$staging/Payload/Clip.rs.app"
+          ditto -c -k --keepParent "$staging/Payload" DerivedData/Clip.rs.ipa
+          unzip -tq DerivedData/Clip.rs.ipa
+
+      - name: Upload Clip.rs.ipa
+        uses: actions/upload-artifact@v7
+        with:
+          path: DerivedData/Clip.rs.ipa
+          archive: false
+          if-no-files-found: error

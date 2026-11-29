@@ -26,3 +26,7 @@ The simulator script installs **Clip.rs** on the booted simulator. Pass a simula
 ```
 
 The device build produces `DerivedData/Clip.rs.app` and its entitlement files. Sign the app and both extensions with the same Apple development team, provision their bundle IDs, and enable the same App Group for all three. Set `CLIP_HISTORY_BUNDLE_ID` and `CLIP_HISTORY_ICLOUD_CONTAINER` to use your own identifiers.
+
+## Continuous integration
+
+Pushes trigger the iOS release build on GitHub Actions. Download `Clip.rs.ipa` from the run's **Artifacts** section. The IPA contains the main app and both extensions. CI builds it without distribution signing, so installing it on an iPhone requires signing and provisioning.
