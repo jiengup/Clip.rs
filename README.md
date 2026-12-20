@@ -42,4 +42,6 @@ The app follows the iPhone's preferred language by default. Choose Chinese or En
 
 ## Continuous integration
 
-Pushes trigger the iOS release build on GitHub Actions. Download `Clip.rs.ipa` from the run's **Artifacts** section. The IPA contains the main app and both extensions. CI builds it without distribution signing, so installing it on an iPhone requires signing and provisioning.
+Pushes trigger the iOS build on GitHub Actions. Successful builds from the default branch also publish a new GitHub Release. The latest IPA always has the same URL: <https://github.com/jiengup/Clip.rs/releases/latest/download/Clip.rs.ipa>. Builds from other branches still appear in the run's **Artifacts** section but do not replace the latest release.
+
+The IPA contains the main app and both extensions. CI builds it without distribution signing, so installing it on an iPhone requires signing and provisioning. In BariStore, retain both extensions and use separate profiles for them; do not enable **Use Main Profile**.

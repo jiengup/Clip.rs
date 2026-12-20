@@ -5,7 +5,11 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
+
+concurrency:
+  group: ios-release
+  cancel-in-progress: false
 
 jobs:
   build:
@@ -41,3 +45,17 @@ jobs:
           path: DerivedData/Clip.rs.ipa
           archive: false
           if-no-files-found: error
+
+      - name: Publish release
+        if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="build-${GITHUB_RUN_NUMBER}-${GITHUB_RUN_ATTEMPT}"
+          gh release create "$tag" \
+            --draft \
+            --target "$GITHUB_SHA" \
+            --title "iOS build ${GITHUB_RUN_NUMBER}.${GITHUB_RUN_ATTEMPT}" \
+            --notes "Unsigned IPA for sideloading. Build commit: ${GITHUB_SHA}."
+          gh release upload "$tag" DerivedData/Clip.rs.ipa
+          gh release edit "$tag" --draft=false --latest
