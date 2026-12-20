@@ -11,7 +11,10 @@ use objc2::{
     sel,
 };
 use objc2_core_foundation::{CGPoint, CGRect, CGSize};
-use objc2_foundation::{NSArray, NSNotification, NSNotificationCenter, NSString};
+use objc2_foundation::{
+    NSArray, NSDate, NSNotification, NSNotificationCenter, NSRunLoop, NSRunLoopCommonModes,
+    NSString, NSTimer,
+};
 use objc2_ui_kit::{
     NSLineBreakMode, NSTextAlignment, UIAction, UIButton, UIButtonConfiguration,
     UIButtonConfigurationCornerStyle, UIButtonType, UIColor, UIControlEvents, UIFont,
@@ -39,6 +42,7 @@ struct Panel {
     gallery: RefCell<Option<Gallery>>,
     status: RefCell<Option<Retained<UILabel>>>,
     new_items: RefCell<Option<Retained<UIButton>>>,
+    delete_timer: RefCell<Option<Retained<NSTimer>>>,
 }
 
 define_class!(
@@ -62,6 +66,7 @@ define_class!(
             let view = KeyboardPanel::alloc(self.mtm()).set_ivars(Panel {
                 source: Cell::new(Source::History(None)), visible: Cell::new(false), revision: Cell::new(None),
                 gallery: RefCell::new(None), status: RefCell::new(None), new_items: RefCell::new(None),
+                delete_timer: RefCell::new(None),
             });
             let view: Retained<KeyboardPanel> = unsafe { msg_send![super(view), initWithFrame: CGRect::ZERO, inputViewStyle: UIInputViewStyle::Keyboard] };
             view.setAllowsSelfSizing(true);
@@ -107,6 +112,7 @@ define_class!(
         #[unsafe(method(viewWillDisappear:))]
         fn will_disappear(&self, animated: bool) {
             let _: () = unsafe { msg_send![super(self), viewWillDisappear: animated] };
+            self.stop_deleting();
             if let Some(panel) = self.panel() { panel.ivars().visible.set(false); }
         }
 
@@ -127,7 +133,36 @@ define_class!(
 
         #[unsafe(method(deleteLast:))]
         fn delete(&self, _: &UIButton) {
+            self.stop_deleting();
             self.textDocumentProxy().deleteBackward();
+            let Some(panel) = self.panel() else {
+                return;
+            };
+            let keyboard = Weak::new(self);
+            let tick = RcBlock::new(move |_: NonNull<NSTimer>| {
+                if let Some(keyboard) = keyboard.load() {
+                    keyboard.textDocumentProxy().deleteBackward();
+                }
+            });
+            let first_repeat = NSDate::dateWithTimeIntervalSinceNow(0.4);
+            // The timer runs only on the main run loop, where UIKit delivers touch events.
+            let timer = unsafe {
+                NSTimer::initWithFireDate_interval_repeats_block(
+                    NSTimer::alloc(),
+                    &first_repeat,
+                    0.08,
+                    true,
+                    &tick,
+                )
+            };
+            // Touch tracking changes the run loop mode; common modes keep repeats firing.
+            unsafe { NSRunLoop::mainRunLoop().addTimer_forMode(&timer, NSRunLoopCommonModes) };
+            panel.ivars().delete_timer.replace(Some(timer));
+        }
+
+        #[unsafe(method(stopDeleting:))]
+        fn stop_delete(&self, _: &UIButton) {
+            self.stop_deleting();
         }
 
         #[unsafe(method(insertReturn:))]
@@ -139,6 +174,14 @@ define_class!(
 );
 
 impl Keyboard {
+    fn stop_deleting(&self) {
+        if let Some(panel) = self.panel()
+            && let Some(timer) = panel.ivars().delete_timer.borrow_mut().take()
+        {
+            timer.invalidate();
+        }
+    }
+
     fn panel(&self) -> Option<Retained<KeyboardPanel>> {
         self.inputView()?.downcast().ok()
     }
@@ -234,6 +277,7 @@ impl Keyboard {
     }
 
     fn show(&self, source: Source) {
+        self.stop_deleting();
         let mtm = self.mtm();
         let Some(root) = self
             .inputView()
@@ -328,6 +372,16 @@ impl Keyboard {
         }
         let space = self.button(tr("空格"), None, sel!(insertSpace:), false);
         let delete = self.button(tr("删除"), Some("delete.left"), sel!(deleteLast:), false);
+        unsafe {
+            delete.addTarget_action_forControlEvents(
+                Some(&**self as &AnyObject),
+                sel!(stopDeleting:),
+                UIControlEvents::TouchUpInside
+                    | UIControlEvents::TouchUpOutside
+                    | UIControlEvents::TouchCancel
+                    | UIControlEvents::TouchDragExit,
+            );
+        }
         let enter = self.button(tr("回车"), Some("return"), sel!(insertReturn:), true);
         delete
             .widthAnchor()
@@ -499,6 +553,8 @@ impl Keyboard {
                 action,
                 if action == sel!(handleInputModeListFromView:withEvent:) {
                     UIControlEvents::AllTouchEvents
+                } else if action == sel!(deleteLast:) {
+                    UIControlEvents::TouchDown
                 } else {
                     UIControlEvents::TouchUpInside
                 },
